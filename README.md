@@ -4,7 +4,7 @@ Bridge deterioration forecasts and budget-limited work plans from public FHWA Na
 
 Status: design stage. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). There is no code yet.
 
-Decision support only, not engineering, legal or financial advice. Not a bridge inspection, safety assessment or load rating.
+Decision support only, not engineering, legal, tax, accounting or financial advice. Not a bridge inspection, safety assessment or load rating. No guarantee of compliance with any rule or of any result. Not affiliated with or endorsed by FHWA or USDOT.
 
 ## License
 
