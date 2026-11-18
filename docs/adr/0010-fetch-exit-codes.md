@@ -4,7 +4,7 @@ Status: Accepted
 
 ## Context
 
-`bridgeplan fetch` downloads the pinned files and then runs the layout gate. The gate can drop a year (wrong record length, values out of range) while every download is fine. A script that only checks for exit code 0 would miss a dropped year if the command exited 0, and would treat it like a broken download if the command exited 1.
+`bridgeplan fetch` downloads the pinned files and then runs the layout gate. The gate can drop a year (wrong record length, values out of range) while every download is fine. A dropped year is not a download failure, so a script needs its own exit code to tell the two apart.
 
 ## Decision
 
