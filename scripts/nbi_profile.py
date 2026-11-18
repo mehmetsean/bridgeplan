@@ -112,7 +112,19 @@ DETAIL_HEAD = (
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) > 1 and argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
     folder = Path(argv[1]) if len(argv) > 1 else Path("data/raw")
+    for y in range(2000, 2026):
+        zip_path = folder / f"{y}.zip"
+        if not zip_path.is_file():
+            print(
+                f"Missing {zip_path}. Run bridgeplan fetch first,"
+                " or pass the folder that holds the zips.",
+                file=sys.stderr,
+            )
+            return 1
     profiles = [profile_year(y, folder / f"{y}.zip") for y in range(2000, 2026)]
     print(TABLE_HEAD)
     for p in profiles:

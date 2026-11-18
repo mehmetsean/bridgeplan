@@ -73,3 +73,17 @@ def test_main_prints_every_year(
     assert out.count("| 20") >= 26
     assert "Totals:" in out
     assert "| Year | Zip MB" in out
+
+
+def test_main_reports_a_missing_zip(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mod = load_script()
+    assert mod.main(["nbi_profile.py", str(tmp_path)]) == 1
+    assert "Run bridgeplan fetch first" in capsys.readouterr().err
+
+
+def test_main_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
+    mod = load_script()
+    assert mod.main(["nbi_profile.py", "--help"]) == 0
+    assert "Usage:" in capsys.readouterr().out
