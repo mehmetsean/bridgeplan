@@ -1,6 +1,6 @@
 # bridgeplan
 
-Bridge deterioration forecasts and budget-limited work plans from public FHWA National Bridge Inventory data, measured on forward holdout years.
+Planned: bridge deterioration forecasts and budget-limited work plans from public FHWA National Bridge Inventory data, to be measured on forward holdout years.
 
 Status: design stage. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). The package has a scaffold only: types and a command line stub. No model, data reader or planner exists yet.
 
@@ -15,6 +15,8 @@ None of these are built yet. Each one prints a "not built yet" message and exits
 - `bridgeplan evaluate data/raw --out eval/`
 - `bridgeplan plan data/panel.npz --budget-level 1.0 --plan-sample 0.05 --out plan/`
 - `bridgeplan reproduce` and `bridgeplan reproduce --quick`
+
+Version 0.1 is planned to cover NBI files in the Coding Guide format for 2000 to 2025.
 
 ## Development
 

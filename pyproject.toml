@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "bridgeplan"
 version = "0.1.0.dev0"
-description = "Bridge deterioration forecasts and budget-limited work plans from public National Bridge Inventory data."
+description = "Planned: bridge deterioration forecasts and budget-limited work plans from public National Bridge Inventory data."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "LicenseRef-Proprietary"
@@ -17,11 +17,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pytest",
-    "pytest-cov",
-    "hypothesis",
-    "ruff",
-    "mypy",
+    "pytest>=9.0",
+    "pytest-cov>=7.0",
+    "hypothesis>=6.100",
+    "ruff>=0.14",
+    "mypy>=1.19",
 ]
 
 [project.scripts]
