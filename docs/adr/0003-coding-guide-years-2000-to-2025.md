@@ -4,7 +4,7 @@ Status: Accepted
 
 ## Context
 
-FHWA says 2025 was the last year data was submitted in the Coding Guide ASCII format. Later files use the SNBI format. Years before 2000 have not been checked for units and layout.
+FHWA says 2025 was the last year data was submitted in the Coding Guide ASCII format (https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm). Later files use the SNBI format. Years before 2000 have not been checked for units and layout.
 
 ## Decision
 

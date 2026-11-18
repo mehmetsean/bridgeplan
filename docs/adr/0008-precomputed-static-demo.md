@@ -12,4 +12,4 @@ The v0.1 demo will be a static site built from precomputed JSON by a script in t
 
 ## Consequences
 
-The page is small, fast and easy to test. Visitors cannot change inputs in v0.1.
+The page will be small and easy to test. Visitors cannot change inputs in v0.1.

@@ -4,7 +4,7 @@ Status: Accepted
 
 ## Context
 
-A random split by bridge measures fit on bridges like the training ones, not forecasts of later years. NBI files repeat and sometimes correct earlier inspections, so a later file can leak into a model fitted at an earlier origin.
+A random split by bridge measures fit on bridges like the training ones, not forecasts of later years. NBI files can repeat earlier inspections, so a later file can leak into a model fitted at an earlier origin.
 
 ## Decision
 
