@@ -9,3 +9,4 @@
 - [0007 MILP over option columns in highspy with baselines and a size ladder](0007-milp-over-option-columns.md)
 - [0008 Precomputed static demo in v0.1](0008-precomputed-static-demo.md)
 - [0009 Aggregates only on public pages](0009-aggregates-only-on-public-pages.md)
+- [0011 Panel dedup and transition rules](0011-panel-dedup-and-transition-rules.md)
