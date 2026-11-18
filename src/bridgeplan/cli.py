@@ -94,8 +94,15 @@ def run_build(
         target = Path(out)
         cache.check_target(target, zips.values())
         hashes = {y: fetch.verify_file(y, p, sources) for y, p in zips.items()}
+        result = nbi.apply_gate([fetch.gate_file(y, p) for y, p in zips.items()])
+        print(result.summary())
+        if not result.kept:
+            raise fetch.FetchError(
+                "no year passed the layout gate. Run bridgeplan fetch again."
+            )
+        zips = {y: zips[y] for y in result.kept}
         built = columnar.build_panel(zips, sample)
-        cache.save_panel(built, target, hashes)
+        cache.save_panel(built, target, {y: hashes[y] for y in zips})
     except (fetch.FetchError, cache.CacheError, ValueError) as e:
         print(f"bridgeplan build: {e}", file=sys.stderr)
         return BUILD_ERROR
@@ -111,7 +118,7 @@ def run_build(
         f" bridges {len(built.keys)}"
     )
     print(f"wrote {target}")
-    return 0
+    return YEAR_DROPPED if result.dropped else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

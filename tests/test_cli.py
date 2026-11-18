@@ -136,6 +136,14 @@ def test_fetch_accepts_an_absolute_out_under_a_symlinked_folder(
     assert seen == [(real / "sub2").resolve()]
 
 
+def pass_gate(monkeypatch: pytest.MonkeyPatch, bad: tuple[int, ...] = ()) -> None:
+    monkeypatch.setattr(
+        fetch,
+        "gate_file",
+        lambda year, path: report(year, ("bad",) if year in bad else ()),
+    )
+
+
 def make_zips(folder: Path) -> dict[int, fetch.Source]:
     write_zip(folder / "2020.zip", [bridge_line("1", "0618"), bridge_line("2", "0618")])
     write_zip(folder / "2021.zip", [bridge_line("1", "0620", "4")])
@@ -155,6 +163,7 @@ def test_build_writes_the_cache(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
     monkeypatch.setattr(fetch, "load_sources", lambda path=None: pins)
     out = tmp_path / "panel.npz"
     argv = ["build", str(tmp_path), "--sample", "1.0", "--out", str(out)]
@@ -252,6 +261,7 @@ def test_build_disk_error_has_a_next_step(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
 
     def broken(*args: object) -> None:
         raise OSError("disk full")
@@ -261,3 +271,32 @@ def test_build_disk_error_has_a_next_step(
     err = capsys.readouterr().err
     assert "disk full" in err
     assert "free disk space" in err
+
+
+def test_build_skips_a_year_that_fails_the_gate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch, bad=(2021,))
+    out = tmp_path / "p.npz"
+    assert cli.run_build(str(tmp_path), 1.0, str(out), pins) == 3
+    text = capsys.readouterr().out
+    assert "dropped 1 year" in text
+    assert "sample 1.0, 1 years, rows 2" in text
+    loaded = cache.load_panel(out, {2020: pins[2020].sha256})
+    assert len(loaded) == 2
+
+
+def test_build_stops_when_every_year_fails_the_gate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch, bad=(2020, 2021))
+    out = tmp_path / "p.npz"
+    assert cli.run_build(str(tmp_path), 1.0, str(out), pins) == 1
+    assert "no year passed the layout gate" in capsys.readouterr().err
+    assert not out.exists()
