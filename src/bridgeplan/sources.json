@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "page": "https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm",
+  "retrieved": "2026-11-17",
+  "years": {
+    "2000": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2000.zip",
+      "sha256": "fa0f8d35a57ddf14175ef3b747c18291f017ef51333096f143db6a064d1174b7",
+      "zip_bytes": 51626031,
+      "unzipped_bytes": 299488135,
+      "record_length": 432,
+      "members": 53
+    },
+    "2001": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2001.zip",
+      "sha256": "a6e97b8dc06660ddede33f16cbcb94f593ccf4bb7dfe37fb04feff806fba81ed",
+      "zip_bytes": 52635848,
+      "unzipped_bytes": 301620778,
+      "record_length": 432,
+      "members": 53
+    },
+    "2002": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2002.zip",
+      "sha256": "bff02334be8bf33d63bb10b336a4e0f923f85780ef7d29db7ecbaf0a1d102f22",
+      "zip_bytes": 52309381,
+      "unzipped_bytes": 302519044,
+      "record_length": 432,
+      "members": 53
+    },
+    "2003": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2003.zip",
+      "sha256": "e2bcff0aa5ea09a7b5d1ef08c24dd23a35c8b93dbcf7d89a31ce7eb80fd12a40",
+      "zip_bytes": 53198931,
+      "unzipped_bytes": 304332650,
+      "record_length": 432,
+      "members": 53
+    },
+    "2004": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2004.zip",
+      "sha256": "d841d6644e22205297edf20e1a8b6d682ec107831d809ce76bfdf55a201d540c",
+      "zip_bytes": 53871781,
+      "unzipped_bytes": 305928818,
+      "record_length": 432,
+      "members": 53
+    },
+    "2005": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2005.zip",
+      "sha256": "cb82bd84210f9cfe52bf4cfa690ad77c279fb1beace4ad3a6ee01e80f920d780",
+      "zip_bytes": 54415237,
+      "unzipped_bytes": 307413057,
+      "record_length": 432,
+      "members": 53
+    },
+    "2006": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2006.zip",
+      "sha256": "d70138aa2f8fbb28a7b1f163766219335332112a73577d1fa8bd4be6cfdcffd2",
+      "zip_bytes": 55130631,
+      "unzipped_bytes": 308770771,
+      "record_length": 432,
+      "members": 53
+    },
+    "2007": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2007.zip",
+      "sha256": "ce27c156c57a33b5c18e1927f58d084407b467f8fd70feb8052400953fe0c502",
+      "zip_bytes": 51258247,
+      "unzipped_bytes": 310554378,
+      "record_length": 432,
+      "members": 52
+    },
+    "2008": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2008.zip",
+      "sha256": "a11b03b16f1a160c3a4cb7f898310edee98a15698f5f94c42ed9d4fe2656dbfa",
+      "zip_bytes": 51704628,
+      "unzipped_bytes": 311588596,
+      "record_length": 432,
+      "members": 52
+    },
+    "2009": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2009.zip",
+      "sha256": "bca09e55518cc2643e2ed4c908e8feb64cf332a5cdbcf5c9b3cf9c3bd4dd1c5b",
+      "zip_bytes": 51055450,
+      "unzipped_bytes": 309541386,
+      "record_length": 432,
+      "members": 52
+    },
+    "2010": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2010.zip",
+      "sha256": "f6e2ef05ecb328c2c79c8efbe7e594ba45e8fd4dce4d296974c20f52a788a42b",
+      "zip_bytes": 51338426,
+      "unzipped_bytes": 309263010,
+      "record_length": 432,
+      "members": 53
+    },
+    "2011": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2011.zip",
+      "sha256": "db6bb83288a1cf7a67ffb6bde6d640a9c1e53e98681779a1911052bed7588558",
+      "zip_bytes": 51704811,
+      "unzipped_bytes": 309163376,
+      "record_length": 432,
+      "members": 53
+    },
+    "2012": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2012.zip",
+      "sha256": "2891c4aa6c738fcb55e29eb2859b7a677cd55e16dcee3dcc43c690f520489983",
+      "zip_bytes": 48993520,
+      "unzipped_bytes": 264209905,
+      "record_length": 433,
+      "members": 52
+    },
+    "2013": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2013.zip",
+      "sha256": "df33accdbb9960bd1e5e04839f86f1a3a41e8dbb555496ce0ac79918b5e0cb85",
+      "zip_bytes": 48489489,
+      "unzipped_bytes": 264390503,
+      "record_length": 433,
+      "members": 53
+    },
+    "2014": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2014.zip",
+      "sha256": "a456f5c9373942b07af133a97cfaea86db7bb996beef6a600f5d09e28cc959f4",
+      "zip_bytes": 48844755,
+      "unzipped_bytes": 265696886,
+      "record_length": 433,
+      "members": 53
+    },
+    "2015": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2015.zip",
+      "sha256": "d4c5bc23752c3b2f2e265a128b37bdf5bf59c04c3f47c742bbdf720cd3c84955",
+      "zip_bytes": 50025473,
+      "unzipped_bytes": 266173790,
+      "record_length": 433,
+      "members": 53
+    },
+    "2016": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2016.zip",
+      "sha256": "f786098f27acfc27e88712add16458ca6f4c818cd503673360019260032d28f7",
+      "zip_bytes": 50583378,
+      "unzipped_bytes": 267872340,
+      "record_length": 434,
+      "members": 52
+    },
+    "2017": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2017.zip",
+      "sha256": "55ff43ef25ef9f248b91a72618e03cae55e846b52469a632f9c8e6dc32f4371f",
+      "zip_bytes": 53547859,
+      "unzipped_bytes": 274905491,
+      "record_length": 445,
+      "members": 52
+    },
+    "2018": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2018nodel.zip",
+      "sha256": "a5e7f4758c9d9e7e28b1b43a5f3f1169a1893123ec68d0051f4c73ad6f33ce51",
+      "zip_bytes": 53926324,
+      "unzipped_bytes": 275394509,
+      "record_length": 445,
+      "members": 53
+    },
+    "2019": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2019nodel.zip",
+      "sha256": "e319fe80c40788de6ede607c386df011ca3d6f0a6eac7e9295610460876e7ee3",
+      "zip_bytes": 52639511,
+      "unzipped_bytes": 275835874,
+      "record_length": 445,
+      "members": 54
+    },
+    "2020": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2020nodel.zip",
+      "sha256": "988a92845248f64ce5327f1cd87ad60e715cc74a7bf4eb7d385aafded3dc7cd8",
+      "zip_bytes": 52981776,
+      "unzipped_bytes": 276449832,
+      "record_length": 445,
+      "members": 54
+    },
+    "2021": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2021nodel.zip",
+      "sha256": "e070b187a92a4727ae408ea94006cd8bf8b7aef2e9c1130f48ac0dcc56a01944",
+      "zip_bytes": 53169526,
+      "unzipped_bytes": 276971034,
+      "record_length": 445,
+      "members": 54
+    },
+    "2022": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2022nodel.zip",
+      "sha256": "81ffc05da83195df340152838beb7d98fc7077fb47dd4806a087c7dd51b1f1f5",
+      "zip_bytes": 53351674,
+      "unzipped_bytes": 277439043,
+      "record_length": 445,
+      "members": 54
+    },
+    "2023": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2023nodel.zip",
+      "sha256": "079d45bef95d5be3603181901fa66ba6e555389ccac5bb761c834f00f5968a73",
+      "zip_bytes": 53556039,
+      "unzipped_bytes": 277846707,
+      "record_length": 445,
+      "members": 54
+    },
+    "2024": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2024nodel.zip",
+      "sha256": "c862aa869197ee3de031dbb0b085a7b3e8325e9899a62d66e9d41ac62861d788",
+      "zip_bytes": 52604100,
+      "unzipped_bytes": 278578446,
+      "record_length": 445,
+      "members": 54
+    },
+    "2025": {
+      "url": "https://www.fhwa.dot.gov/bridge/nbi/2025nodel.zip",
+      "sha256": "9e6787ce15cbda290ffe65381430e65f56073b6dee498d16b7c0131c5510e05e",
+      "zip_bytes": 53001644,
+      "unzipped_bytes": 279014247,
+      "record_length": 445,
+      "members": 53
+    }
+  }
+}

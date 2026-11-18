@@ -2,15 +2,16 @@
 
 Planned: bridge deterioration forecasts and budget-limited work plans from public FHWA National Bridge Inventory data, to be measured on forward holdout years.
 
-Status: design stage. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). The package has a scaffold only: types and a command line stub. No model, data reader or planner exists yet.
+Status: early. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). The NBI reader (field table, record parser and layout gate) and `bridgeplan fetch` exist. The fields, units and measured file sizes are in [docs/nbi_fields.md](docs/nbi_fields.md). No panel, model or planner exists yet.
 
 Decision support only, not engineering, legal, tax, accounting or financial advice. Not a bridge inspection, safety assessment or load rating. No guarantee of compliance with any rule or of any result. Not affiliated with or endorsed by FHWA or USDOT.
 
-## Planned commands
+## Commands
 
-None of these are built yet. Each one prints a "not built yet" message and exits with code 2.
+`bridgeplan fetch --years 2000-2025 --out data/raw` downloads the pinned yearly NBI files into a folder inside the current folder, checks each sha256 and runs the layout gate. Exit codes: 0 every year passed, 1 a fetch error, 3 the gate dropped at least one year (listed in the output).
 
-- `bridgeplan fetch --years 2000-2025 --out data/raw`
+These are planned and not built yet. Each one prints a "not built yet" message and exits with code 2.
+
 - `bridgeplan build data/raw --sample 0.10 --out data/panel.npz`
 - `bridgeplan evaluate data/raw --out eval/`
 - `bridgeplan plan data/panel.npz --budget-level 1.0 --plan-sample 0.05 --out plan/`
