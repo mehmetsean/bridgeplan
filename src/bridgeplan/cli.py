@@ -1,6 +1,9 @@
 import argparse
 import sys
 from collections.abc import Sequence
+from pathlib import Path
+
+from bridgeplan import fetch, nbi
 
 NOT_BUILT = 2
 
@@ -33,7 +36,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def run_fetch(years_text: str, out: str) -> int:
+    try:
+        files = fetch.fetch(fetch.parse_years(years_text), Path(out))
+        for f in files:
+            print(f"{f.year} {f.sha256} {f.zip_bytes} bytes")
+        reports = [fetch.gate_file(f.year, f.path) for f in files]
+    except fetch.FetchError as e:
+        print(f"bridgeplan fetch: {e}", file=sys.stderr)
+        return 1
+    print(nbi.apply_gate(reports).summary())
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "fetch":
+        return run_fetch(args.years, args.out)
     print(f"bridgeplan {args.command}: not built yet", file=sys.stderr)
     return NOT_BUILT
