@@ -24,10 +24,10 @@ Reading is O(R) for R records, dedup is O(M) for M kept rows, the final sort is 
 - `python scripts/panel_memory.py DIR 2024 1.0` gives rows=623192, kept_bytes_per_row=305, peak_bytes_per_row=713.
 - `python scripts/panel_memory.py DIR 2000-2025 0.1` gives rows=877488, kept_bytes_per_row=132, peak_bytes_per_row=567 (all 26 pinned years).
 
-Estimate, not a measurement: 26 years at sample 1.0 is 877,488 rows times 10 (8,774,880 rows) times 713 peak bytes per row, about 6.3 GB. This is above the 2 GB spec target, so the target is not met by `build_panel(raw, 1.0)`. The columnar build comes in PR 4b with the npz cache: per-year numpy columns, one lexsort for dedup and bridge keys interned to integer ids.
+Estimate, not a measurement: 26 years at sample 1.0 is 877,488 rows times 10 (8,774,880 rows, assuming rows scale linearly with the sample) times 713 peak bytes per row (the larger measured peak, so an upper estimate), about 6.3 GB. By this estimate, the 2 GB spec target is not met by `build_panel(raw, 1.0)`. The columnar build comes in PR 4b with the npz cache: per-year numpy columns, one lexsort for dedup and bridge keys interned to integer ids.
 
 The 2024 file has 623,218 highway bridges (docs/nbi_fields.md).
 
 ## Consequences
 
-Per-origin dedup is correct by construction and needs one read of the files up to T0, once per origin. Counts can be printed per year for any run (`scripts/panel_counts.py`). A rating correction that arrives together with a new inspection date is not seen as a correction, because Item 90 differs.
+Per-origin dedup is tested by `test_later_file_never_changes_earlier_origin` and needs one read of the files up to T0, once per origin. Counts can be printed per year for any run (`scripts/panel_counts.py`). A rating correction that arrives together with a new inspection date is not seen as a correction, because Item 90 differs.
