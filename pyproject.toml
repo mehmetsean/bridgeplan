@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bridgeplan"
+version = "0.1.0.dev0"
+description = "Bridge deterioration forecasts and budget-limited work plans from public National Bridge Inventory data."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
+dependencies = [
+    "numpy>=2.3.2",
+    "highspy>=1.13.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "hypothesis",
+    "ruff",
+    "mypy",
+]
+
+[project.scripts]
+bridgeplan = "bridgeplan.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bridgeplan"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+extend-exclude = ["docs", "*.md"]
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
