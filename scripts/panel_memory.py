@@ -37,7 +37,9 @@ def run(
     sample = float(sample_text)
     method = rest[0] if rest else "columns"
     if method not in METHODS:
-        raise ValueError(f"build must be rows or columns, got {method!r}")
+        raise ValueError(
+            f"build must be rows or columns, got {method!r}. Pass rows or columns."
+        )
     raw = {y: folder / f"{y}.zip" for y in years}
     missing = [str(p) for p in raw.values() if not p.is_file()]
     if missing:

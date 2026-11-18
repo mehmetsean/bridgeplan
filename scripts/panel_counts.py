@@ -35,7 +35,9 @@ def run(
     sample = float(rest[0]) if rest else 0.10
     method = rest[1] if len(rest) > 1 else "columns"
     if method not in METHODS:
-        raise ValueError(f"build must be rows or columns, got {method!r}")
+        raise ValueError(
+            f"build must be rows or columns, got {method!r}. Pass rows or columns."
+        )
     build = METHODS[method]
     raw = {y: folder / f"{y}.zip" for y in years}
     missing = [str(p) for p in raw.values() if not p.is_file()]
@@ -48,7 +50,7 @@ def run(
     for year, path in raw.items():
         fetch.verify_file(year, path, sources)
     result = build(raw, sample)
-    print(f"sample {sample}, rows {len(result)}, bridges {len(result.keys)}")
+    print(f"sample {sample}, rows {len(result)}, bridges {result.n_bridges}")
     for line in result.counts.lines():
         print(line)
     tr = panel.transitions(result)

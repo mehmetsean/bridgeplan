@@ -270,7 +270,7 @@ def test_build_disk_error_has_a_next_step(
     assert cli.run_build(str(tmp_path), 1.0, str(tmp_path / "p.npz"), pins) == 1
     err = capsys.readouterr().err
     assert "disk full" in err
-    assert "free disk space" in err
+    assert "Run bridgeplan build again" in err
 
 
 def test_build_skips_a_year_that_fails_the_gate(

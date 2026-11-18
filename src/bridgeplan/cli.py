@@ -108,14 +108,13 @@ def run_build(
         return BUILD_ERROR
     except OSError as e:
         print(
-            f"bridgeplan build: {e}. Check the folders and the free disk space,"
-            " then run build again.",
+            f"bridgeplan build: {e}. Run bridgeplan build again.",
             file=sys.stderr,
         )
         return BUILD_ERROR
     print(
         f"sample {sample}, {len(zips)} years, rows {len(built)},"
-        f" bridges {len(built.keys)}"
+        f" bridges {built.n_bridges}"
     )
     print(f"wrote {target}")
     return YEAR_DROPPED if result.dropped else 0
