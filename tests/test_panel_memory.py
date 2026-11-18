@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import sys
+import tracemalloc
 from pathlib import Path
 from types import ModuleType
 
@@ -65,6 +66,37 @@ def test_missing_zip(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     captured = capsys.readouterr()
     assert "Missing" in captured.err
     assert captured.out == ""
+
+
+def test_os_error_is_reported(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sources = one_year(tmp_path)
+
+    def broken(*args: object) -> None:
+        raise OSError("cannot read")
+
+    monkeypatch.setattr(fetch, "verify_file", broken)
+    assert load().main(["x", str(tmp_path), "2020", "1.0"], sources) == 1
+    captured = capsys.readouterr()
+    assert "cannot read" in captured.err
+    assert captured.out == ""
+
+
+def test_tracing_stops_after_a_failed_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sources = one_year(tmp_path)
+    module = load()
+
+    def broken(*args: object) -> None:
+        raise ValueError("bad build")
+
+    monkeypatch.setattr(module.panel, "build_panel", broken)
+    assert module.main(["x", str(tmp_path), "2020", "1.0"], sources) == 1
+    assert not tracemalloc.is_tracing()
 
 
 def test_hash_mismatch(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
