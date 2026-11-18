@@ -27,7 +27,7 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy --strict src tests scripts
-      - run: pytest --cov=bridgeplan --cov-report=term-missing --cov-fail-under=90
+      - run: pytest --cov=bridgeplan --cov-report=term-missing --cov-fail-under=100
 
   ci:
     name: ci
