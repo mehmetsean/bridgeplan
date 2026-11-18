@@ -145,7 +145,7 @@ benchmarks/bench_plan.py: hash samples of 0.1, 1 and 5 percent of bridges (about
 - Boundaries: plan does not import evaluate; nbi and panel import no model code.
 - Regression: golden metrics, MILP objective and status for examples/; every fixed bug adds a case.
 - Input limits: a hash mismatch, zip member names with paths, a member over the 1 GB cap (above the about 280 MB unzipped year), short records, non-ASCII bytes, a year that fails the layout gate, too many options (default cap 5 million) and negative budgets each give a clear error.
-- CI: ruff, mypy --strict, pytest on Python 3.11 and newer versions that have highspy wheels, at least 90 percent line coverage on src/bridgeplan, make_measured.py --check, `bridgeplan reproduce --quick`, and the browser test in its own job. CI never downloads NBI files.
+- CI: ruff, mypy --strict, pytest on Python 3.11 and newer versions that have highspy wheels, 100 percent line coverage on src/bridgeplan, make_measured.py --check, `bridgeplan reproduce --quick`, and the browser test in its own job. CI never downloads NBI files.
 
 ## Data
 - No raw NBI file is committed. src/bridgeplan/sources.json pins each year's file URL and sha256. fetch downloads only those URLs over HTTPS from www.fhwa.dot.gov (also for redirects), one at a time, and stops on a hash mismatch. FHWA may correct files during the year, so a mismatch is reported with the new hash, and the pin changes only in a reviewed PR with a CHANGELOG line. Zip members are streamed; member names with paths and members over the cap are refused; nothing downloaded is ever run.
