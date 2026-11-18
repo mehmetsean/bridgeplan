@@ -11,18 +11,32 @@ from pathlib import Path
 from bridgeplan import fetch, panel
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], sources: dict[int, fetch.Source] | None = None) -> int:
     if len(argv) < 3 or argv[1] in ("-h", "--help"):
         print(__doc__)
         return 0
-    folder = Path(argv[1])
-    years = fetch.parse_years(argv[2])
-    sample = float(argv[3]) if len(argv) > 3 else 0.10
+    try:
+        return run(Path(argv[1]), argv[2], argv[3:], sources)
+    except (fetch.FetchError, ValueError) as e:
+        print(f"panel_counts: {e}", file=sys.stderr)
+        return 1
+
+
+def run(
+    folder: Path,
+    years_text: str,
+    rest: list[str],
+    sources: dict[int, fetch.Source] | None,
+) -> int:
+    years = fetch.parse_years(years_text)
+    sample = float(rest[0]) if rest else 0.10
     raw = {y: folder / f"{y}.zip" for y in years}
     missing = [str(p) for p in raw.values() if not p.is_file()]
     if missing:
         print(f"Missing {', '.join(missing)}. Run bridgeplan fetch first.")
         return 1
+    for year, path in raw.items():
+        fetch.verify_file(year, path, sources)
     result = panel.build_panel(raw, sample)
     print(f"sample {sample}, rows {len(result)}, bridges {len(result.keys)}")
     for line in result.counts.lines():
