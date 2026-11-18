@@ -1,10 +1,13 @@
 import dataclasses
 import json
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 import bridgeplan
 from bridgeplan import cache, columnar, panel
@@ -274,3 +277,28 @@ def test_cache_of_row_build_matches(tmp_path: Path) -> None:
     path = tmp_path / "p.npz"
     cache.save_panel(built, path, HASHES)
     assert_same_panel(cache.load_panel(path), built)
+
+
+@settings(deadline=None, max_examples=30)
+@given(
+    st.dictionaries(
+        st.integers(2017, 2022),
+        st.lists(
+            st.tuples(st.integers(0, 5), st.integers(1, 12), st.integers(14, 22)),
+            max_size=8,
+        ),
+        max_size=4,
+    )
+)
+def test_round_trip_of_random_files(
+    data: dict[int, list[tuple[int, int, int]]],
+) -> None:
+    files = {
+        y: [bridge_line(str(s), f"{m:02d}{yy:02d}") for s, m, yy in items]
+        for y, items in data.items()
+    }
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        built = columnar.build_panel(write_all(files, folder), 1.0)
+        cache.save_panel(built, folder / "p.npz", {y: "e" * 64 for y in files})
+        assert_same_panel(cache.load_panel(folder / "p.npz"), built)
