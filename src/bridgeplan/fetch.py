@@ -320,6 +320,20 @@ def _sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
+def verify_file(
+    year: int, path: Path, sources: dict[int, Source] | None = None
+) -> None:
+    table = sources if sources is not None else load_sources()
+    if year not in table:
+        raise FetchError(
+            f"no pinned source for {year} in sources.json."
+            f" Leave {year} out of the years list, or add its pin in a reviewed PR."
+        )
+    digest = _sha256_of(path)
+    if digest != table[year].sha256:
+        raise HashMismatch(year, table[year].sha256, digest)
+
+
 def _check_zip(path: Path) -> None:
     try:
         with zipfile.ZipFile(path) as zf:
@@ -417,6 +431,9 @@ def fetch(
     done = []
     for year in years:
         if year not in pins:
-            raise FetchError(f"no pinned source for {year}")
+            raise FetchError(
+                f"no pinned source for {year}."
+                f" Leave {year} out of the years list, or add its pin in a reviewed PR."
+            )
         done.append(_download(pins[year], folder, open_one))
     return done

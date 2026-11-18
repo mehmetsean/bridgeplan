@@ -113,6 +113,18 @@ def parse_record(line: bytes | str, year: int) -> Record:
             f"record length {len(line)}, expected {want} for {year}."
             f" Check that the file is the {year} NBI file."
         )
+    return parse_prefix(line)
+
+
+def parse_prefix(line: bytes | str) -> Record:
+    if isinstance(line, bytes):
+        line = line.decode("latin-1")
+    line = line.rstrip("\r\n")
+    if len(line) < LAST_POSITION:
+        raise ValueError(
+            f"record length {len(line)}, need at least {LAST_POSITION} to read."
+            " Check that each line is one whole NBI record."
+        )
     return Record(
         state=_text(line, "state"),
         structure=_text(line, "structure"),

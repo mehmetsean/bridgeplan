@@ -381,3 +381,9 @@ def test_drop_summary_has_a_next_step() -> None:
 def test_wrong_length_message_has_a_next_step() -> None:
     with pytest.raises(ValueError, match="Check that the file is the 2024 NBI file"):
         nbi.parse_record(make_line(432), 2024)
+
+
+def test_parse_prefix_needs_374() -> None:
+    with pytest.raises(ValueError, match="at least"):
+        nbi.parse_prefix("x" * 373)
+    assert nbi.parse_prefix(make_line(374)).state == "011"
