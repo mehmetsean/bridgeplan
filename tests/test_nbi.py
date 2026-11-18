@@ -239,6 +239,22 @@ def test_gate_fails_state_code() -> None:
 
 
 @pytest.mark.parametrize(
+    ("values", "label"),
+    [
+        ({"state": GOOD["state"][:2] + "\u00b2"}, "Item 1 state"),
+        ({"material": "\u00b3"}, "Item 43A material"),
+    ],
+)
+def test_gate_fails_non_ascii_digits(values: dict[str, str], label: str) -> None:
+    lines = (
+        make_line(structure=str(i).rjust(15, "0"), **values).encode("latin-1") + b"\n"
+        for i in range(1000)
+    )
+    report = run(2024, lines)
+    assert any(r.startswith(label) for r in report.reasons)
+
+
+@pytest.mark.parametrize(
     ("field", "good", "slip", "label"),
     [
         ("length", "000198", "001980", "Item 49 length"),

@@ -134,6 +134,10 @@ def parse_record(line: bytes | str, year: int) -> Record:
     )
 
 
+def _ascii_digits(text: str) -> bool:
+    return text.isascii() and text.isdigit()
+
+
 def parse_mmyy(text: str) -> tuple[int, int] | None:
     if len(text) != 4 or not text.isdigit() or not text.isascii():
         return None
@@ -155,7 +159,8 @@ class Check:
 
 
 def _state_ok(r: Record, year: int) -> bool:
-    return len(r.state) == 3 and r.state[:2] in FIPS_STATES and r.state[2].isdigit()
+    state = r.state
+    return len(state) == 3 and state[:2] in FIPS_STATES and _ascii_digits(state[2])
 
 
 def _year_ok(r: Record, year: int) -> bool:
@@ -178,7 +183,7 @@ CHECKS = (
     Check("Item 5A record type", _record_type_ok, 0.999),
     Check("Item 27 year built", _year_ok, 0.98),
     Check("Item 32 approach width", lambda r, y: r.approach_width is not None, 0.98),
-    Check("Item 43A material", lambda r, y: r.material.isdigit(), 0.98),
+    Check("Item 43A material", lambda r, y: _ascii_digits(r.material), 0.98),
     Check("Item 49 length", lambda r, y: r.length is not None, 0.98),
     Check("Item 52 deck width", lambda r, y: r.deck_width is not None, 0.98),
     Check("Item 58 deck", lambda r, y: r.deck in tuple(RATING_CODES), 0.98),

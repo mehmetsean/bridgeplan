@@ -73,7 +73,7 @@ The FHWA format page describes the 445-character record. The shorter records hav
 - the share of valid values for any item read falls below its limit (98 to 99.9 percent; Items 104 and 112 need 99.5 percent, see `CHECKS` in nbi.py): state codes, record type, ratings 0 to 9 or N, MMYY dates with a month from 01 to 12, year built from 1700 to the file year plus one, year reconstructed 0000 or a year, NHS 0 or 1, NBIS length Y or N, and numbers where numbers belong;
 - a median of Items 32, 49 or 52 is outside its band above.
 
-Result on the pinned files: all 26 years pass. The lowest share of valid values in any check, over all years, is 99.2 percent. Records with another length than the year's are not read by the gate. Most of them are records for routes under bridges (Item 5A other than 1): in 2000, 90,759 of the 92,013 records of another length; in 2003, 93,571 of 93,894. Item 58 is blank in all records with Item 5A other than 1 in 2001 to 2011 and in 79,272 of 90,759 in 2000. The rest of the other-length records have Item 5A = 1: 1,254 in 2000, 323 in 2003, 10 or 11 per year in 2004 to 2006, and at most 47 in any other year. The other-length records are 427 characters long in 2000, 438 or 416 in 2003, 438 in 2004 and 439 in 2005 and 2006 (second table below). In 2000 to 2006, 99.6 to 99.9 percent of them have a valid Item 27 and 99.8 to 100 percent a valid Item 104. The panel step filters on Item 5A = 1 first. It then reads any record long enough to hold the fields it uses (at least 374 characters, the end of Item 112), runs the field checks on it, and counts and drops the records that fail, per year, in every report.
+Result on the pinned files: all 26 years pass. The lowest share of valid values in any check, over all years, is 99.2 percent. Records with another length than the year's are not read by the gate. Most of them are records for routes under bridges (Item 5A other than 1): in 2000, 90,759 of the 92,013 records of another length; in 2003, 93,571 of 93,894. Item 58 is blank in all records with Item 5A other than 1 in 2001 to 2011 and in 79,272 of 90,759 in 2000. The rest of the other-length records have Item 5A = 1: 1,254 in 2000, 323 in 2003, 10 or 11 per year in 2004 to 2006, and at most 47 in any other year. The other-length records are 427 characters long in 2000, 438 or 416 in 2003, 438 in 2004 and 439 in 2005 and 2006 (second table below). In 2000 to 2006, 99.6 to 100 percent of them have a valid Item 27 and 99.8 to 100 percent a valid Item 104. The panel step filters on Item 5A = 1 first. It then reads any record long enough to hold the fields it uses (at least 374 characters, the end of Item 112), runs the field checks on it, and counts and drops the records that fail, per year, in every report.
 
 ## Measured sizes and record lengths
 
@@ -110,7 +110,7 @@ Measured on 2026-11-17 with `python scripts/nbi_profile.py data/raw` on the file
 
 Totals: 1,355,964,470 bytes (1.36 GB) zipped for the 26 years, 7,500,962,606 bytes (7.50 GB) unzipped. One unzipped year is 264 to 312 MB. The guard caps are 100 MB per member, 500 MB per zip and 200 MB per download.
 
-Other-length records, from the same script (Item 58 blank means the character at position 259 is a space; a valid Item 27 is four digits from 1700 to the file year plus one; a valid Item 104 is 0 or 1; years with nothing to report are not listed):
+Other-length records, from the same script (Item 58 blank means the character at position 259 is a space; a valid Item 27 is four digits from 1700 to the file year plus one; a valid Item 104 is 0 or 1; the Item 27 and Item 104 shares count other-length records of at least 374 characters, which is all of them in the pinned files; years with nothing to report are not listed):
 
 | Year | Lengths of the other-length records (length: records) | Item 5A other than 1 | of those, Item 58 blank | Other-length records with a valid Item 27 | Other-length records with a valid Item 104 |
 |---|---|---|---|---|---|
@@ -135,6 +135,8 @@ Other-length records, from the same script (Item 58 blank means the character at
 | 2018 | 449: 11 | 0 | 0 | 100.0% | 100.0% |
 | 2019 | 420: 21, 421: 1, 440: 25 | 0 | 0 | 10.6% | 97.9% |
 | 2025 | 421: 1 | 0 | 0 | 0.0% | 0.0% |
+
+The low shares in 2019 and 2025 come from 48 records of 420, 421 and 440 characters (47 in 2019, 1 in 2025). Few of them hold valid values at the documented positions, so the panel step's field checks will drop them. The gate reads only records of the year's length, and both years pass it.
 
 For 2024 the 623,218 records of 445 characters equal the Totals row of the highway bridge table on https://www.fhwa.dot.gov/bridge/nbi/ascii2024.cfm (retrieved 2026-11-17).
 
