@@ -1,6 +1,8 @@
 """Synthetic NBI records with positions copied by hand from the FHWA format page."""
 
+import zipfile
 from collections.abc import Iterator
+from pathlib import Path
 
 POSITIONS = {
     "state": (1, 3),
@@ -67,3 +69,21 @@ def good_lines(count: int, record_length: int = 445) -> Iterator[bytes]:
             inspection=f"{i % 12 + 1:02d}23",
         )
         yield line.encode("latin-1") + b"\r\n"
+
+
+def bridge_line(
+    structure: str, inspection: str, rating: str = "6", **values: str
+) -> str:
+    base = {
+        "structure": structure.rjust(15, "0"),
+        "inspection": inspection,
+        "deck": rating,
+        "superstructure": rating,
+        "substructure": rating,
+    }
+    return make_line(**{**base, **values})
+
+
+def write_zip(path: Path, lines: list[str]) -> None:
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("aa.txt", "\r\n".join(lines) + "\r\n")
