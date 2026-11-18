@@ -7,7 +7,7 @@ transitions are O(M) with array operations. Memory is O(M).
 
 import hashlib
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, MutableMapping
+from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
 from typing import NamedTuple
@@ -77,6 +77,8 @@ def key_hash(state: str, structure: str) -> int:
 
 
 def in_sample(state: str, structure: str, rate: float) -> bool:
+    if rate >= 1:
+        return True
     return key_hash(state, structure) < int(rate * 2**64)
 
 
@@ -148,28 +150,20 @@ def merge(
     latest[key] = row
 
 
-def drop_later_version(
-    record: nbi.Record,
-    year: int,
-    latest: MutableMapping[RowKey, Row],
-    counts: YearCounts,
-) -> None:
-    parsed = nbi.parse_mmyy(record.inspection)
-    if parsed is None:
-        return
-    when = resolve_year(parsed[1], year) * 12 + parsed[0]
-    old = latest.get((record.state, record.structure, when))
-    if old is not None and old.file_year < year:
-        counts[year]["later_version_dropped"] += 1
+class Scanned(NamedTuple):
+    state: str
+    structure: str
+    when: int
+    row: Row | None
 
 
-def read_year(
+def scan_year(
     year: int,
     lines: Iterable[bytes],
     sample: float,
-    latest: MutableMapping[RowKey, Row],
     counts: YearCounts,
-) -> None:
+) -> Iterator[Scanned]:
+    """Yield valid rows, and failed records that have a valid Item 90."""
     c = counts[year]
     want = nbi.expected_length(year)
     for raw in lines:
@@ -190,7 +184,10 @@ def read_year(
         row = make_row(record, year)
         if isinstance(row, str):
             c[row] += 1
-            drop_later_version(record, year, latest, counts)
+            parsed = nbi.parse_mmyy(record.inspection)
+            if parsed is not None:
+                when = resolve_year(parsed[1], year) * 12 + parsed[0]
+                yield Scanned(record.state, record.structure, when, None)
             continue
         c["read"] += 1
         blanks = sum(1 for x in rating_fields(record) if x == "")
@@ -198,15 +195,31 @@ def read_year(
             c["blank_rating"] += blanks
         if len(line) != want:
             c["off_length_read"] += 1
-        key = (record.state, record.structure, row.year * 12 + row.month)
-        merge(latest, key, row, counts)
+        yield Scanned(record.state, record.structure, row.year * 12 + row.month, row)
 
 
-def _freeze(counts: YearCounts) -> Counts:
+def read_year(
+    year: int,
+    lines: Iterable[bytes],
+    sample: float,
+    latest: MutableMapping[RowKey, Row],
+    counts: YearCounts,
+) -> None:
+    for item in scan_year(year, lines, sample, counts):
+        key = (item.state, item.structure, item.when)
+        if item.row is None:
+            old = latest.get(key)
+            if old is not None and old.file_year < year:
+                counts[year]["later_version_dropped"] += 1
+        else:
+            merge(latest, key, item.row, counts)
+
+
+def freeze(counts: YearCounts) -> Counts:
     return Counts({y: dict(c) for y, c in sorted(counts.items())})
 
 
-def _empty(sample: float, max_file_year: int | None, counts: Counts) -> Panel:
+def empty_panel(sample: float, max_file_year: int | None, counts: Counts) -> Panel:
     z: IntArray = np.zeros(0, dtype=np.int64)
     return Panel(
         (), z, z, z, z, z, z, z, z, z, z, z, z, z, z, counts, sample, max_file_year
@@ -221,7 +234,7 @@ def panel_from_rows(
 ) -> Panel:
     """Build the arrays and clear latest to keep peak memory low."""
     if not latest:
-        return _empty(sample, max_file_year, counts)
+        return empty_panel(sample, max_file_year, counts)
     order = sorted(latest)
     rows = [latest[k] for k in order]
     latest.clear()
@@ -282,10 +295,10 @@ def build_panel(
     counts: YearCounts = defaultdict(Counter)
     for year in years:
         read_year(year, fetch.read_lines(raw[year]), sample, latest, counts)
-    return panel_from_rows(latest, _freeze(counts), sample, max_file_year)
+    return panel_from_rows(latest, freeze(counts), sample, max_file_year)
 
 
-def _tally(counts: YearCounts, reason: str, years: IntArray) -> None:
+def tally(counts: YearCounts, reason: str, years: IntArray) -> None:
     values, sizes = np.unique(years, return_counts=True)
     for y, n in zip(values.tolist(), sizes.tolist(), strict=True):
         counts[y][reason] += n
@@ -300,10 +313,10 @@ def transitions(panel: Panel, rule: str = "main") -> Transitions:
     counts: YearCounts = defaultdict(Counter)
     start = np.flatnonzero(panel.bridge[1:] == panel.bridge[:-1])
     end = start + 1
-    _tally(counts, "pairs", panel.year[end])
+    tally(counts, "pairs", panel.year[end])
     months = panel.months()[end] - panel.months()[start]
     ok = (months >= MIN_GAP_MONTHS) & (months <= MAX_GAP_MONTHS)
-    _tally(counts, "gap_dropped", panel.year[end][~ok])
+    tally(counts, "gap_dropped", panel.year[end][~ok])
     start, end, months = start[ok], end[ok], months[ok]
     gap = (months - MIN_GAP_MONTHS) // 12 + 1
     rise = panel.rating[end] - panel.rating[start]
@@ -331,8 +344,8 @@ def transitions(panel: Panel, rule: str = "main") -> Transitions:
         work=work,
         counts=Counts({}),
     )
-    _tally(counts, "from_zero_leaving", out.end_year[out.leaves_zero])
-    _tally(counts, "work_flagged", out.end_year[work])
-    _tally(counts, "gap_ok", out.end_year)
+    tally(counts, "from_zero_leaving", out.end_year[out.leaves_zero])
+    tally(counts, "work_flagged", out.end_year[work])
+    tally(counts, "gap_ok", out.end_year)
     frozen = Counts({y: dict(c) for y, c in sorted(counts.items())})
     return replace(out, counts=frozen)
