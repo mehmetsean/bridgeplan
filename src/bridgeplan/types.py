@@ -1,10 +1,31 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 IntArray = NDArray[np.int64]
+SmallArray = NDArray[np.integer[Any]]
+TextArray = NDArray[np.bytes_]
+NARROW: dict[str, np.dtype[Any]] = {
+    "bridge": np.dtype(np.int32),
+    "year": np.dtype(np.int16),
+    "month": np.dtype(np.int8),
+    "rating": np.dtype(np.int8),
+    "culvert": np.dtype(np.int8),
+    "year_built": np.dtype(np.int16),
+    "reconstructed": np.dtype(np.int16),
+    "frequency": np.dtype(np.int16),
+    "material": np.dtype(np.int8),
+    "length": np.dtype(np.int32),
+    "deck_width": np.dtype(np.int16),
+    "approach_width": np.dtype(np.int16),
+    "nhs": np.dtype(np.int8),
+    "file_year": np.dtype(np.int16),
+}
+STATE_TYPE = np.dtype("S3")
+STRUCTURE_TYPE = np.dtype("S15")
 FloatArray = NDArray[np.float64]
 BoolArray = NDArray[np.bool_]
 
@@ -69,21 +90,22 @@ class Counts:
 
 @dataclass(frozen=True)
 class Panel:
-    keys: tuple[BridgeKey, ...] = field(repr=False)
-    bridge: IntArray
-    year: IntArray
-    month: IntArray
-    rating: IntArray
-    culvert: IntArray
-    year_built: IntArray
-    reconstructed: IntArray
-    frequency: IntArray
-    material: IntArray
-    length: IntArray
-    deck_width: IntArray
-    approach_width: IntArray
-    nhs: IntArray
-    file_year: IntArray
+    key_state: TextArray = field(repr=False)
+    key_structure: TextArray = field(repr=False)
+    bridge: SmallArray
+    year: SmallArray
+    month: SmallArray
+    rating: SmallArray
+    culvert: SmallArray
+    year_built: SmallArray
+    reconstructed: SmallArray
+    frequency: SmallArray
+    material: SmallArray
+    length: SmallArray
+    deck_width: SmallArray
+    approach_width: SmallArray
+    nhs: SmallArray
+    file_year: SmallArray
     counts: Counts
     sample: float
     max_file_year: int | None
@@ -91,8 +113,21 @@ class Panel:
     def __len__(self) -> int:
         return len(self.bridge)
 
+    @property
+    def n_bridges(self) -> int:
+        return len(self.key_state)
+
+    @property
+    def keys(self) -> tuple[BridgeKey, ...]:
+        return tuple(
+            BridgeKey(s.decode("latin-1"), t.decode("latin-1"))
+            for s, t in zip(
+                self.key_state.tolist(), self.key_structure.tolist(), strict=True
+            )
+        )
+
     def months(self) -> IntArray:
-        return self.year * 12 + self.month
+        return self.year.astype(np.int64) * 12 + self.month
 
     def lookup(self) -> dict[tuple[BridgeKey, int], int]:
         keys = self.keys

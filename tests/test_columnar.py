@@ -6,6 +6,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from bridgeplan import columnar, panel
+from bridgeplan.types import NARROW
 from nbi_fixtures import bridge_line, make_line
 from panel_files import messy, write_all
 from panel_same import assert_same_everything
@@ -117,3 +118,12 @@ def test_random_files_match(
     files = {y: [to_line(i) for i in items] for y, items in data.items()}
     with tempfile.TemporaryDirectory() as folder:
         both(files, Path(folder), sample, origin)
+
+
+def test_columns_are_narrow_and_keys_are_compact(tmp_path: Path) -> None:
+    pn = columnar.build_panel(write_all(messy(), tmp_path), 1.0)
+    for name, dtype in NARROW.items():
+        assert getattr(pn, name).dtype == dtype
+    assert pn.key_structure.dtype.itemsize == 15
+    assert pn.n_bridges == len(pn.keys)
+    assert pn.keys[0].structure.endswith("1")

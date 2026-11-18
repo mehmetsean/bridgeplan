@@ -1,11 +1,4 @@
-"""Columnar panel build: the same rules as panel.build_panel, far less memory.
-
-Rows go into typed arrays while the files are read. One stable sort by
-(bridge, month) then does the dedup for all years at once.
-Complexity, with R records read and M kept rows: reading is O(R), the sort is
-O(M log M), counts are O(M). Memory is about 30 bytes per read row while
-reading and 8 bytes per column per kept row at the end.
-"""
+"""Columnar build."""
 
 from array import array
 from collections import Counter, defaultdict
@@ -18,7 +11,7 @@ from numpy.typing import NDArray
 
 from bridgeplan import fetch, panel
 from bridgeplan.panel import YearCounts
-from bridgeplan.types import BridgeKey, Panel
+from bridgeplan.types import NARROW, Panel, SmallArray
 
 Column = NDArray[Any]
 WHEN_SPAN = 1 << 16
@@ -72,10 +65,6 @@ def build_panel(
     sample: float = 0.10,
     max_file_year: int | None = None,
 ) -> Panel:
-    """Same result as panel.build_panel, built from typed columns.
-
-    The zips are trusted as written by fetch, which checks their sha256.
-    """
     panel.check_sample(sample)
     cols = Columns()
     counts: YearCounts = defaultdict(Counter)
@@ -98,7 +87,8 @@ def finish(
     rank[by_name] = np.arange(len(names))
     when = cols.take("when")
     key = rank[cols.take("kid")] * WHEN_SPAN + when
-    order = np.argsort(key, kind="stable")
+    del rank
+    order = np.argsort(key, kind="stable").astype(np.int32)
     s_key = key[order]
     del key
     s_valid = valid[order].astype(bool)
@@ -107,35 +97,41 @@ def finish(
     s_year = file_year[order]
     rating = cols.take("rating")
     s_rating = rating[order]
-    here = np.arange(len(order))
+    here = np.arange(len(order), dtype=np.int32)
     count_drops(counts, s_key, s_valid, s_year, s_rating, here)
+    del s_year, s_rating
     valid_at = here[s_valid]
+    del here, s_valid
     valid_key = s_key[valid_at]
+    del s_key
     last = np.append(valid_key[1:] != valid_key[:-1], True)
     kept = order[valid_at[last]]
     kept_key = valid_key[last]
-    del order, s_key, s_valid, s_year, s_rating, here, valid_at, valid_key
-    wide = when[kept].astype(np.int64)
+    del order, valid_at, valid_key, last
+    wide = when[kept]
     del when
     year = (wide - 1) // 12
-    fields = {
-        "file_year": file_year[kept].astype(np.int64),
-        "rating": rating[kept].astype(np.int64),
+    columns: dict[str, SmallArray] = {
+        "year": year.astype(NARROW["year"]),
+        "month": (wide - 12 * year).astype(NARROW["month"]),
+        "file_year": file_year[kept],
+        "rating": rating[kept],
     }
-    del file_year, rating
+    del wide, year, file_year, rating
     for name in list(cols.data):
-        fields[name] = cols.take(name)[kept].astype(np.int64)
-    new_bridge = np.append(True, np.diff(kept_key // WHEN_SPAN) != 0)
-    used = (kept_key // WHEN_SPAN)[new_bridge]
-    return Panel(
-        keys=tuple(BridgeKey(*names[by_name[i]]) for i in used.tolist()),
-        bridge=np.cumsum(new_bridge) - 1,
-        year=year,
-        month=wide - 12 * year,
-        counts=panel.freeze(counts),
-        sample=sample,
-        max_file_year=max_file_year,
-        **fields,
+        columns[name] = cols.take(name)[kept]
+    del kept
+    bridge_of = kept_key // WHEN_SPAN
+    del kept_key
+    new_bridge = np.append(True, bridge_of[1:] != bridge_of[:-1])
+    used = bridge_of[new_bridge]
+    del bridge_of
+    columns["bridge"] = (np.cumsum(new_bridge, dtype=np.int32) - 1).astype(
+        NARROW["bridge"]
+    )
+    kept_names = [names[by_name[i]] for i in used.tolist()]
+    return panel.from_columns(
+        kept_names, columns, panel.freeze(counts), sample, max_file_year
     )
 
 
