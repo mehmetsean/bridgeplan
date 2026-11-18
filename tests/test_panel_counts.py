@@ -104,3 +104,26 @@ def test_year_without_pin(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     mod = load()
     assert mod.main(["x", str(tmp_path), "2020"], {}) == 1
     assert "no pinned source" in capsys.readouterr().err
+
+
+def test_rows_and_columns_print_the_same(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_years(tmp_path)
+    mod = load()
+    sources = pins(tmp_path, [2020, 2021])
+    outs = []
+    for method in ("rows", "columns"):
+        argv = ["x", str(tmp_path), "2020-2021", "1.0", method]
+        assert mod.main(argv, sources) == 0
+        outs.append(capsys.readouterr().out)
+    assert outs[0] == outs[1]
+    assert "rows 3, bridges 2" in outs[0]
+
+
+def test_bad_build_name(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    two_years(tmp_path)
+    mod = load()
+    sources = pins(tmp_path, [2020, 2021])
+    assert mod.main(["x", str(tmp_path), "2020", "1.0", "fast"], sources) == 1
+    assert "rows or columns" in capsys.readouterr().err

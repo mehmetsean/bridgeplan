@@ -94,7 +94,7 @@ def test_tracing_stops_after_a_failed_build(
     def broken(*args: object) -> None:
         raise ValueError("bad build")
 
-    monkeypatch.setattr(module.panel, "build_panel", broken)
+    monkeypatch.setitem(module.METHODS, "columns", broken)
     assert module.main(["x", str(tmp_path), "2020", "1.0"], sources) == 1
     assert not tracemalloc.is_tracing()
 
@@ -106,3 +106,18 @@ def test_hash_mismatch(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     captured = capsys.readouterr()
     assert "sha256 mismatch" in captured.err
     assert captured.out == ""
+
+
+@pytest.mark.parametrize("method", ["rows", "columns"])
+def test_both_builds_print_rows(
+    method: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sources = one_year(tmp_path)
+    assert load().main(["x", str(tmp_path), "2020", "1.0", method], sources) == 0
+    assert capsys.readouterr().out.splitlines()[0] == "rows=2"
+
+
+def test_bad_build_name(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    sources = one_year(tmp_path)
+    assert load().main(["x", str(tmp_path), "2020", "1.0", "fast"], sources) == 1
+    assert "rows or columns" in capsys.readouterr().err
