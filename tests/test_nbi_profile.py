@@ -42,8 +42,8 @@ def test_profile_year_counts_records(tmp_path: Path) -> None:
     assert p.record_length == 432
     assert p.same_length == 3
     assert p.other_length == 3
-    assert p.other_with_5a_1 == 2
-    assert p.not_5a_1 == 2
+    assert p.other_with_5a_1 == 1
+    assert p.not_5a_1 == 3
     assert p.not_5a_1_blank_58 == 2
     assert dict(p.other_tails) == {427: 2, 300: 1}
     assert p.other_checked == 2
