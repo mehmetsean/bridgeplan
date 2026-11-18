@@ -25,6 +25,7 @@ import re
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -201,7 +202,7 @@ def safe_out_dir(out: Path, base: Path) -> Path:
     if target == base_path:
         raise FetchError(
             f"--out {out} must be a subfolder of the current folder,"
-            " not the current folder itself."
+            " not the current folder itself. Pass a name such as data/raw."
         )
     if not _inside(target, base_path):
         raise FetchError(f"--out {out} is outside {base_path}. Use a folder inside it.")
@@ -214,7 +215,9 @@ def safe_out_dir(out: Path, base: Path) -> Path:
                 " Pick a folder with no symlink on the way."
             )
     if current.exists() and not current.is_dir():
-        raise FetchError(f"--out is not a folder: {current}. Pass a folder name.")
+        raise FetchError(
+            f"--out is not a folder: {current}. Pass a folder name such as data/raw."
+        )
     try:
         current.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -250,6 +253,16 @@ def read_lines(
     member_cap: int = MAX_MEMBER_BYTES,
     total_cap: int = MAX_TOTAL_BYTES,
 ) -> Iterator[bytes]:
+    name = path.name
+    try:
+        yield from _read_members(path, member_cap, total_cap)
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as e:
+        raise FetchError(
+            f"cannot read {name}: {e}. Delete the zip, then run fetch again."
+        ) from e
+
+
+def _read_members(path: Path, member_cap: int, total_cap: int) -> Iterator[bytes]:
     total = 0
     with zipfile.ZipFile(path) as zf:
         check_members(zf, member_cap, total_cap)
@@ -352,6 +365,8 @@ def _download(source: Source, folder: Path, opener: Opener) -> FetchedFile:
     part = folder / f"{source.year}.zip.part"
     _no_symlink(final)
     _no_symlink(part)
+    if final.exists() and not final.is_file():
+        raise FetchError(f"{final} is not a file. Remove it, then run fetch again.")
     if final.exists() and _sha256_of(final) == source.sha256:
         _check_zip(final)
         return FetchedFile(source.year, final, source.sha256, final.stat().st_size)
@@ -367,6 +382,13 @@ def _download(source: Source, folder: Path, opener: Opener) -> FetchedFile:
     return FetchedFile(source.year, final, source.sha256, size)
 
 
+def default_base() -> Path:
+    logical = os.environ.get("PWD")
+    if logical and Path(logical).resolve() == Path.cwd().resolve():
+        return Path(logical)
+    return Path.cwd()
+
+
 def fetch(
     years: Sequence[int],
     out: Path,
@@ -376,7 +398,7 @@ def fetch(
 ) -> list[FetchedFile]:
     pins = sources if sources is not None else load_sources()
     open_one = opener if opener is not None else open_url
-    folder = safe_out_dir(out, base if base is not None else Path.cwd())
+    folder = safe_out_dir(out, base if base is not None else default_base())
     done = []
     for year in years:
         if year not in pins:

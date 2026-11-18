@@ -105,3 +105,30 @@ def test_fetch_help_lists_the_exit_codes(capsys: pytest.CaptureFixture[str]) -> 
     assert "exit codes" in out
     assert "3 the layout gate dropped" in out
     assert "2003,2005" in out
+
+
+def test_fetch_accepts_an_absolute_out_under_a_symlinked_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    monkeypatch.chdir(link)
+    monkeypatch.setenv("PWD", str(link))
+    seen: list[Path] = []
+
+    def fake_open(url: str) -> object:
+        raise fetch.FetchError("stop")
+
+    original = fetch.safe_out_dir
+
+    def spy(out: Path, base: Path) -> Path:
+        folder = original(out, base)
+        seen.append(folder)
+        return folder
+
+    monkeypatch.setattr(fetch, "safe_out_dir", spy)
+    monkeypatch.setattr(fetch, "open_url", fake_open)
+    assert cli.main(["fetch", "--years", "2000", "--out", f"{link}/sub2"]) == 1
+    assert seen == [(real / "sub2").resolve()]

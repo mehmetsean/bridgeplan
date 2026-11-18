@@ -626,3 +626,47 @@ def test_member_name_with_two_dots_inside_is_refused() -> None:
     z = zipfile.ZipFile(io.BytesIO(make_zip({"a..b.txt": b"x"})))
     with pytest.raises(fetch.FetchError, match="member name"):
         fetch.check_members(z)
+
+
+def test_default_base_uses_the_logical_folder_when_it_matches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    monkeypatch.chdir(link)
+    monkeypatch.setenv("PWD", str(link))
+    assert fetch.default_base() == link
+    monkeypatch.setenv("PWD", str(tmp_path))
+    assert fetch.default_base() == Path.cwd()
+    monkeypatch.delenv("PWD")
+    assert fetch.default_base() == Path.cwd()
+
+
+def test_fetch_refuses_a_folder_at_the_zip_name(tmp_path: Path) -> None:
+    source, data, out = one_year(tmp_path)
+    (out / "2024.zip").mkdir(parents=True)
+    with pytest.raises(fetch.FetchError, match="Remove it, then run fetch again"):
+        fetch.fetch(
+            [2024], out, {2024: source}, opener=FakeOpener({URL: data}), base=tmp_path
+        )
+
+
+def test_read_lines_wraps_a_corrupted_member(tmp_path: Path) -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        z.writestr("a.txt", b"hello world\n" * 10)
+    raw = bytearray(buf.getvalue())
+    raw[raw.index(b"hello") + 2] ^= 0xFF
+    path = tmp_path / "bad.zip"
+    path.write_bytes(bytes(raw))
+    with pytest.raises(fetch.FetchError, match="Delete the zip, then run fetch again"):
+        list(fetch.read_lines(path))
+
+
+def test_read_lines_wraps_a_file_that_is_not_a_zip(tmp_path: Path) -> None:
+    path = tmp_path / "x.zip"
+    path.write_bytes(b"not a zip")
+    with pytest.raises(fetch.FetchError, match="cannot read x.zip"):
+        list(fetch.read_lines(path))
