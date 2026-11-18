@@ -272,6 +272,12 @@ def _read_members(path: Path, member_cap: int, total_cap: int) -> Iterator[bytes
             seen = 0
             with zf.open(info) as member:
                 while line := member.readline(MAX_LINE):
+                    if len(line) == MAX_LINE and not line.endswith(b"\n"):
+                        raise FetchError(
+                            f"{info.filename} has a line over {MAX_LINE - 1} bytes,"
+                            " so it is not an NBI file. Delete the zip, then run"
+                            " fetch again."
+                        )
                     seen += len(line)
                     total += len(line)
                     if seen > member_cap:

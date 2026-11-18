@@ -482,11 +482,25 @@ def test_read_lines_enforces_the_caps_on_bytes_actually_read(
         list(fetch.read_lines(two, total_cap=15))
 
 
-def test_read_lines_splits_overlong_lines(tmp_path: Path) -> None:
+def test_read_lines_refuses_overlong_lines(tmp_path: Path) -> None:
     path = write_zip(tmp_path, {"a.txt": b"x" * 10000 + b"\n"})
-    lines = list(fetch.read_lines(path))
-    assert all(len(line) <= fetch.MAX_LINE for line in lines)
-    assert sum(len(line) for line in lines) == 10001
+    with pytest.raises(fetch.FetchError, match="not an NBI file"):
+        list(fetch.read_lines(path))
+
+
+def test_read_lines_refuses_records_joined_without_line_breaks(
+    tmp_path: Path,
+) -> None:
+    record = b"y" * 445
+    path = write_zip(tmp_path, {"a.txt": record * 10 + b"\r\n"})
+    with pytest.raises(fetch.FetchError, match="not an NBI file"):
+        list(fetch.read_lines(path))
+
+
+def test_read_lines_keeps_a_line_just_under_the_limit(tmp_path: Path) -> None:
+    line = b"z" * (fetch.MAX_LINE - 1) + b"\n"
+    path = write_zip(tmp_path, {"a.txt": line})
+    assert list(fetch.read_lines(path)) == [line]
 
 
 def test_read_lines_checks_names_first(tmp_path: Path) -> None:

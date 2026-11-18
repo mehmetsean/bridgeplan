@@ -134,7 +134,7 @@ Other-length records, from the same script (Item 58 blank means the character at
 | 2019 | 420: 21, 421: 1, 440: 25 | 0 | 0 | 10.6% | 97.9% |
 | 2025 | 421: 1 | 0 | 0 | 0.0% | 0.0% |
 
-The low shares in 2019 and 2025 come from 48 records of 420, 421 and 440 characters (47 in 2019, 1 in 2025). Few of them hold valid values at the documented positions, so the panel step's field checks will drop them. The gate reads only records of the year's length, and both years pass it.
+The low Item 27 shares in 2019 and 2025 come from 48 records of 420, 421 and 440 characters (47 in 2019, 1 in 2025). In 2019, 5 of the 47 have a valid Item 27 and 46 have a valid Item 104. The 2025 record has neither. The gate reads only records of the year's length, and both years pass it.
 
 For 2024 the 623,218 records of 445 characters equal the Totals row of the highway bridge table on https://www.fhwa.dot.gov/bridge/nbi/ascii2024.cfm (retrieved 2026-11-17).
 
