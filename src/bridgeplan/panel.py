@@ -273,6 +273,18 @@ def panel_from_rows(
     )
 
 
+def check_sample(sample: float) -> None:
+    if not 0 < sample <= 1:
+        raise ValueError(
+            f"sample must be above 0 and at most 1, got {sample}."
+            " Use a value such as 0.1 for 10 percent of bridges."
+        )
+
+
+def pick_years(raw: Mapping[int, Path], max_file_year: int | None) -> list[int]:
+    return sorted(y for y in raw if max_file_year is None or y <= max_file_year)
+
+
 def build_panel(
     raw: Mapping[int, Path],
     sample: float = 0.10,
@@ -285,12 +297,8 @@ def build_panel(
     that do not come through scripts/panel_counts.py should run
     fetch.verify_file on each zip first.
     """
-    if not 0 < sample <= 1:
-        raise ValueError(
-            f"sample must be above 0 and at most 1, got {sample}."
-            " Use a value such as 0.1 for 10 percent of bridges."
-        )
-    years = sorted(y for y in raw if max_file_year is None or y <= max_file_year)
+    check_sample(sample)
+    years = pick_years(raw, max_file_year)
     latest: dict[RowKey, Row] = {}
     counts: YearCounts = defaultdict(Counter)
     for year in years:
