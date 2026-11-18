@@ -1,0 +1,15 @@
+# 3. Coding Guide years 2000 to 2025, SNBI later
+
+Status: Accepted
+
+## Context
+
+FHWA says 2025 was the last year data was submitted in the Coding Guide ASCII format. Later files use the SNBI format. Years before 2000 have not been checked for units and layout.
+
+## Decision
+
+Version 0.1 will read Coding Guide files for 2000 to 2025 only. SNBI files are planned for v0.3 through the FHWA crosswalk, with a schema break flag. Years before 2000 stay out until checked.
+
+## Consequences
+
+One fixed-width layout covers every year read, and a layout gate will drop and report any year that fails. Results cover Coding Guide data only, and the README will say so.
