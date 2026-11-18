@@ -566,3 +566,10 @@ def test_keys_are_not_in_repr() -> None:
     latest, _ = read(2020, [bridge_line("123", "0620")])
     pn = panel.panel_from_rows(latest, Counts({}), 1.0, None)
     assert "123" not in repr(pn)
+
+
+def test_invalid_duplicate_in_same_file_is_not_a_later_version() -> None:
+    texts = [bridge_line("1", "0618", "7"), bridge_line("1", "0618", "6", deck="X")]
+    latest, counts = read(2020, texts)
+    assert len(latest) == 1
+    assert counts[2020]["later_version_dropped"] == 0

@@ -17,7 +17,7 @@ def main(argv: list[str], sources: dict[int, fetch.Source] | None = None) -> int
         return 0
     try:
         return run(Path(argv[1]), argv[2], argv[3:], sources)
-    except (fetch.FetchError, ValueError) as e:
+    except (fetch.FetchError, ValueError, OSError) as e:
         print(f"panel_counts: {e}", file=sys.stderr)
         return 1
 
@@ -33,7 +33,10 @@ def run(
     raw = {y: folder / f"{y}.zip" for y in years}
     missing = [str(p) for p in raw.values() if not p.is_file()]
     if missing:
-        print(f"Missing {', '.join(missing)}. Run bridgeplan fetch first.")
+        print(
+            f"Missing {', '.join(missing)}. Run bridgeplan fetch first.",
+            file=sys.stderr,
+        )
         return 1
     for year, path in raw.items():
         fetch.verify_file(year, path, sources)

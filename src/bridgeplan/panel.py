@@ -151,7 +151,6 @@ def merge(
 def drop_later_version(
     record: nbi.Record,
     year: int,
-    reason: str,
     latest: MutableMapping[RowKey, Row],
     counts: YearCounts,
 ) -> None:
@@ -191,7 +190,7 @@ def read_year(
         row = make_row(record, year)
         if isinstance(row, str):
             c[row] += 1
-            drop_later_version(record, year, row, latest, counts)
+            drop_later_version(record, year, latest, counts)
             continue
         c["read"] += 1
         blanks = sum(1 for x in rating_fields(record) if x == "")
@@ -220,7 +219,7 @@ def panel_from_rows(
     sample: float,
     max_file_year: int | None,
 ) -> Panel:
-    """Build the arrays and empty latest, to keep the peak memory low."""
+    """Build the arrays and clear latest to keep peak memory low."""
     if not latest:
         return _empty(sample, max_file_year, counts)
     order = sorted(latest)
@@ -269,10 +268,15 @@ def build_panel(
     """Build the panel from the yearly zips in raw.
 
     Pass only years that passed the layout gate. The zips are trusted as
-    written by fetch, which checks their sha256 against sources.json.
+    written by fetch, which checks their sha256 against sources.json. Callers
+    that do not come through scripts/panel_counts.py should run
+    fetch.verify_file on each zip first.
     """
     if not 0 < sample <= 1:
-        raise ValueError(f"sample must be above 0 and at most 1, got {sample}")
+        raise ValueError(
+            f"sample must be above 0 and at most 1, got {sample}."
+            " Use a value such as 0.1 for 10 percent of bridges."
+        )
     years = sorted(y for y in raw if max_file_year is None or y <= max_file_year)
     latest: dict[RowKey, Row] = {}
     counts: YearCounts = defaultdict(Counter)
