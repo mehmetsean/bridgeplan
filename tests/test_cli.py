@@ -1,12 +1,14 @@
+import hashlib
 from pathlib import Path
 
 import pytest
 
 import bridgeplan
-from bridgeplan import cli, fetch, nbi
+from bridgeplan import cache, cli, columnar, fetch, nbi
+from nbi_fixtures import bridge_line, write_zip
+from panel_same import assert_same_panel
 
 COMMANDS = [
-    ["build", "data/raw"],
     ["evaluate", "data/raw"],
     ["plan", "data/panel.npz"],
     ["reproduce"],
@@ -132,3 +134,130 @@ def test_fetch_accepts_an_absolute_out_under_a_symlinked_folder(
     monkeypatch.setattr(fetch, "open_url", fake_open)
     assert cli.main(["fetch", "--years", "2000", "--out", f"{link}/sub2"]) == 1
     assert seen == [(real / "sub2").resolve()]
+
+
+def make_zips(folder: Path) -> dict[int, fetch.Source]:
+    write_zip(folder / "2020.zip", [bridge_line("1", "0618"), bridge_line("2", "0618")])
+    write_zip(folder / "2021.zip", [bridge_line("1", "0620", "4")])
+    write_zip(folder / "2030.zip", [bridge_line("1", "0620", "4")])
+    pins = {}
+    for y in (2020, 2021):
+        digest = hashlib.sha256((folder / f"{y}.zip").read_bytes()).hexdigest()
+        pins[y] = fetch.Source(
+            y, "https://www.fhwa.dot.gov/x.zip", digest, 1, 1, 445, 1
+        )
+    return pins
+
+
+def test_build_writes_the_cache(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    monkeypatch.setattr(fetch, "load_sources", lambda path=None: pins)
+    out = tmp_path / "panel.npz"
+    argv = ["build", str(tmp_path), "--sample", "1.0", "--out", str(out)]
+    assert cli.main(argv) == 0
+    text = capsys.readouterr().out
+    assert "sample 1.0, 2 years, rows 3, bridges 2" in text
+    assert f"wrote {out}" in text
+    hashes = {y: p.sha256 for y, p in pins.items()}
+    loaded = cache.load_panel(out, hashes, 1.0)
+    raw = {y: tmp_path / f"{y}.zip" for y in pins}
+    assert_same_panel(loaded, columnar.build_panel(raw, 1.0))
+
+
+def test_build_defaults() -> None:
+    args = cli.build_parser().parse_args(["build", "data/raw"])
+    assert args.sample == 0.10
+    assert args.out == "data/panel.npz"
+
+
+@pytest.mark.parametrize(
+    "setup,expect",
+    [
+        ("missing", "does not exist. Run bridgeplan fetch first"),
+        ("empty", "no year zips like 2024.zip"),
+    ],
+)
+def test_build_without_zips(
+    setup: str, expect: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "raw"
+    if setup == "empty":
+        folder.mkdir()
+    assert cli.run_build(str(folder), 0.1, str(tmp_path / "p.npz"), {}) == 1
+    assert expect in capsys.readouterr().err
+
+
+def test_build_bad_sample(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    pins = make_zips(tmp_path)
+    assert cli.run_build(str(tmp_path), 2.0, str(tmp_path / "p.npz"), pins) == 1
+    assert "sample must be" in capsys.readouterr().err
+
+
+def test_build_unpinned_year(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pins = make_zips(tmp_path)
+    del pins[2021]
+    assert cli.run_build(str(tmp_path), 1.0, str(tmp_path / "p.npz"), pins) == 1
+    assert "no pinned source for 2021" in capsys.readouterr().err
+
+
+def test_build_hash_mismatch_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pins = make_zips(tmp_path)
+    (tmp_path / "2020.zip").write_bytes(b"changed")
+    out = tmp_path / "p.npz"
+    assert cli.run_build(str(tmp_path), 1.0, str(out), pins) == 1
+    assert "sha256 mismatch" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_build_refuses_to_overwrite_an_input(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pins = make_zips(tmp_path)
+    before = (tmp_path / "2020.zip").read_bytes()
+    assert cli.run_build(str(tmp_path), 1.0, str(tmp_path / "2020.zip"), pins) == 1
+    assert "is an input file" in capsys.readouterr().err
+    assert (tmp_path / "2020.zip").read_bytes() == before
+
+
+def test_build_refuses_a_symlink(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pins = make_zips(tmp_path)
+    (tmp_path / "real.npz").write_bytes(b"keep")
+    (tmp_path / "link.npz").symlink_to(tmp_path / "real.npz")
+    assert cli.run_build(str(tmp_path), 1.0, str(tmp_path / "link.npz"), pins) == 1
+    assert "symbolic link" in capsys.readouterr().err
+    assert (tmp_path / "real.npz").read_bytes() == b"keep"
+
+
+def test_build_missing_out_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pins = make_zips(tmp_path)
+    assert cli.run_build(str(tmp_path), 1.0, str(tmp_path / "no" / "p.npz"), pins) == 1
+    assert "Create it" in capsys.readouterr().err
+
+
+def test_build_disk_error_has_a_next_step(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+
+    def broken(*args: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cache, "save_panel", broken)
+    assert cli.run_build(str(tmp_path), 1.0, str(tmp_path / "p.npz"), pins) == 1
+    err = capsys.readouterr().err
+    assert "disk full" in err
+    assert "free disk space" in err

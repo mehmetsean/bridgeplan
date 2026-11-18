@@ -320,9 +320,7 @@ def _sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
-def verify_file(
-    year: int, path: Path, sources: dict[int, Source] | None = None
-) -> None:
+def verify_file(year: int, path: Path, sources: dict[int, Source] | None = None) -> str:
     table = sources if sources is not None else load_sources()
     if year not in table:
         raise FetchError(
@@ -332,6 +330,7 @@ def verify_file(
     digest = _sha256_of(path)
     if digest != table[year].sha256:
         raise HashMismatch(year, table[year].sha256, digest)
+    return digest
 
 
 def _check_zip(path: Path) -> None:
