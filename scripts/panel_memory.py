@@ -2,7 +2,7 @@
 
 Usage: python scripts/panel_memory.py folder years sample
 Example: python scripts/panel_memory.py data/raw 2024 1.0
-Only aggregate numbers print.
+Each zip is checked against its pinned sha256 first. Only aggregate numbers print.
 """
 
 import sys
@@ -12,20 +12,39 @@ from pathlib import Path
 from bridgeplan import fetch, panel
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], sources: dict[int, fetch.Source] | None = None) -> int:
     if len(argv) != 4 or argv[1] in ("-h", "--help"):
         print(__doc__)
         return 0
     try:
-        years = fetch.parse_years(argv[2])
-        raw = {y: Path(argv[1]) / f"{y}.zip" for y in years}
-        sample = float(argv[3])
-        tracemalloc.start()
-        result = panel.build_panel(raw, sample)
-        kept, peak = tracemalloc.get_traced_memory()
+        return run(Path(argv[1]), argv[2], argv[3], sources)
     except (fetch.FetchError, ValueError, OSError) as e:
         print(f"panel_memory: {e}", file=sys.stderr)
         return 1
+
+
+def run(
+    folder: Path,
+    years_text: str,
+    sample_text: str,
+    sources: dict[int, fetch.Source] | None,
+) -> int:
+    years = fetch.parse_years(years_text)
+    sample = float(sample_text)
+    raw = {y: folder / f"{y}.zip" for y in years}
+    missing = [str(p) for p in raw.values() if not p.is_file()]
+    if missing:
+        print(
+            f"Missing {', '.join(missing)}. Run bridgeplan fetch first.",
+            file=sys.stderr,
+        )
+        return 1
+    for year, path in raw.items():
+        fetch.verify_file(year, path, sources)
+    tracemalloc.start()
+    try:
+        result = panel.build_panel(raw, sample)
+        kept, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
     rows = max(len(result), 1)
