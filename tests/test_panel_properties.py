@@ -88,3 +88,51 @@ def test_sampling_subset(ids: list[int], r: float, s: float) -> None:
     full = {k for k in keys if panel.in_sample(*k, 1.0)}
     assert small <= big
     assert full == set(keys)
+
+
+kinds = st.sampled_from(["good", "bad_deck", "route", "short", "no_rating", "blank"])
+mixed = st.lists(st.tuples(record, kinds), max_size=12)
+
+
+def mixed_lines(items: list[tuple[tuple[int, int, int, int], str]]) -> list[str]:
+    out = []
+    for (s, m, y, r), kind in items:
+        extra = {
+            "good": {},
+            "bad_deck": {"deck": "X"},
+            "route": {"record_type": "2"},
+            "no_rating": {"deck": "N", "superstructure": "N", "substructure": "N"},
+            "blank": {"deck": " ", "culvert": "5"},
+            "short": {},
+        }[kind]
+        text = bridge_line(str(s), f"{m:02d}{y:02d}", str(r), **extra)
+        out.append(text[:300] if kind == "short" else text)
+    return out
+
+
+@settings(deadline=None, max_examples=40)
+@given(
+    st.dictionaries(st.integers(2017, 2022), mixed, min_size=1, max_size=4),
+    st.sampled_from([0.5, 1.0]),
+)
+def test_count_identities(
+    data: dict[int, list[tuple[tuple[int, int, int, int], str]]], rate: float
+) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        raw: dict[int, Path] = {}
+        for year, items in data.items():
+            path = Path(folder) / f"{year}.zip"
+            write_zip(path, mixed_lines(items))
+            raw[year] = path
+        pn = panel.build_panel(raw, rate)
+    tr = panel.transitions(pn)
+    for year in data:
+        c = pn.counts.by_year.get(year, {})
+        invalid = sum(v for k, v in c.items() if k.startswith("invalid "))
+        parts = ("not_highway", "too_short", "not_sampled", "no_rating", "read")
+        assert c.get("records", 0) == invalid + sum(c.get(k, 0) for k in parts)
+        kept = int((pn.file_year == year).sum())
+        gone = c.get("duplicate_in_file", 0) + pn.counts.get(year, "superseded")
+        assert c.get("read", 0) - gone == kept
+        t = tr.counts.by_year.get(year, {})
+        assert t.get("pairs", 0) == t.get("gap_dropped", 0) + t.get("gap_ok", 0)
