@@ -1,4 +1,5 @@
 import hashlib
+import http.client
 import io
 import json
 import re
@@ -371,7 +372,7 @@ def test_safe_out_dir_refuses_paths_outside_base(tmp_path: Path, bad: str) -> No
 
 
 def test_safe_out_dir_refuses_the_base_itself(tmp_path: Path) -> None:
-    with pytest.raises(fetch.FetchError, match="outside"):
+    with pytest.raises(fetch.FetchError, match="subfolder of the current folder"):
         fetch.safe_out_dir(Path("."), tmp_path)
 
 
@@ -528,3 +529,100 @@ def test_open_url_error_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_director_cannot_open_other_schemes(url: str) -> None:
     with pytest.raises(urllib.error.URLError, match="unknown url type"):
         fetch.build_director().open(url)
+
+
+def test_safe_out_dir_accepts_an_absolute_path_under_a_symlinked_base(
+    tmp_path: Path,
+) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    got = fetch.safe_out_dir(link / "raw", link)
+    assert got == (real / "raw").resolve()
+
+
+def test_safe_out_dir_reports_a_folder_that_cannot_be_made(tmp_path: Path) -> None:
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        with pytest.raises(fetch.FetchError, match="Check the folder permissions"):
+            fetch.safe_out_dir(Path("locked/raw"), tmp_path)
+    finally:
+        locked.chmod(0o700)
+
+
+def test_open_new_file_refuses_a_symlink_and_replaces_a_stale_file(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "target.bin"
+    target.write_bytes(b"keep")
+    link = tmp_path / "x.part"
+    link.symlink_to(target)
+    with pytest.raises(fetch.FetchError, match="symlink"):
+        fetch.open_new_file(link)
+    assert target.read_bytes() == b"keep"
+    stale = tmp_path / "y.part"
+    stale.write_bytes(b"old")
+    with fetch.open_new_file(stale) as f:
+        f.write(b"new")
+    assert stale.read_bytes() == b"new"
+
+
+def test_open_new_file_reports_an_os_error(tmp_path: Path) -> None:
+    with pytest.raises(fetch.FetchError, match="cannot write"):
+        fetch.open_new_file(tmp_path / "missing" / "x.part")
+
+
+class BrokenReader(io.BytesIO):
+    def __init__(self, error: Exception) -> None:
+        super().__init__(b"")
+        self.error = error
+
+    def read(self, size: int | None = -1) -> bytes:
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        http.client.IncompleteRead(b"ab"),
+        TimeoutError("timed out"),
+        ConnectionResetError("reset"),
+    ],
+)
+def test_fetch_wraps_errors_during_the_stream(tmp_path: Path, error: Exception) -> None:
+    source, _data, out = one_year(tmp_path)
+
+    @contextmanager
+    def opener(url: str) -> Iterator[IO[bytes]]:
+        yield BrokenReader(error)
+
+    with pytest.raises(fetch.FetchError, match="run fetch again") as e:
+        fetch.fetch([2024], out, {2024: source}, opener=opener, base=tmp_path)
+    assert URL in str(e.value)
+    assert not list(out.glob("*.part"))
+
+
+def test_fetch_reports_a_read_only_out_folder(tmp_path: Path) -> None:
+    source, data, out = one_year(tmp_path)
+    out.mkdir()
+    out.chmod(0o500)
+    try:
+        with pytest.raises(fetch.FetchError, match="cannot write"):
+            fetch.fetch(
+                [2024],
+                out,
+                {2024: source},
+                opener=FakeOpener({URL: data}),
+                base=tmp_path,
+            )
+    finally:
+        out.chmod(0o700)
+
+
+def test_member_name_with_two_dots_inside_is_refused() -> None:
+    z = zipfile.ZipFile(io.BytesIO(make_zip({"a..b.txt": b"x"})))
+    with pytest.raises(fetch.FetchError, match="member name"):
+        fetch.check_members(z)

@@ -9,10 +9,16 @@ Rules:
   under the size caps, and are read as a stream. The caps count bytes actually read.
 - The --out folder must resolve to a folder strictly inside the base folder
   (the current folder by default). Any symlink on the way, in the folder path or
-  as a file name we write, is refused.
+  as a file name we write, is refused. The .part file is created new (O_EXCL,
+  O_NOFOLLOW), so a symlink planted at its name is refused too.
+- HTTPS_PROXY and the other proxy variables in the environment are honored.
+  TLS certificate checks and the sha256 pin still apply through a proxy.
+- Errors are FetchError with a next step. The command line exits 1 for a fetch
+  error and 3 when the layout gate dropped a year (see cli.py and ADR 10).
 """
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -105,7 +111,10 @@ def _entry(year: int, raw: object) -> Source:
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise FetchError(f"sources.json {year}: sha256 must be 64 lowercase hex digits")
     if raw["record_length"] != nbi.expected_length(year):
-        raise FetchError(f"sources.json {year}: record_length does not match nbi.py")
+        raise FetchError(
+            f"sources.json {year}: record_length does not match nbi.py."
+            " Make the two agree."
+        )
     return Source(
         year,
         url,
@@ -177,19 +186,41 @@ def open_url(url: str) -> AbstractContextManager[IO[bytes]]:
         raise FetchError(f"download failed for {url}: {e}") from e
 
 
+def _inside(target: Path, base_path: Path) -> bool:
+    return base_path in target.parents
+
+
 def safe_out_dir(out: Path, base: Path) -> Path:
     base_path = Path(os.path.abspath(base.resolve()))
+    base_given = Path(os.path.abspath(base))
     target = Path(os.path.abspath(base_path / out))
-    if target == base_path or base_path not in target.parents:
-        raise FetchError(f"--out {out} is outside {base_path}, use a folder inside it")
+    if out.is_absolute():
+        target = Path(os.path.abspath(out))
+        if _inside(target, base_given):
+            target = base_path / target.relative_to(base_given)
+    if target == base_path:
+        raise FetchError(
+            f"--out {out} must be a subfolder of the current folder,"
+            " not the current folder itself."
+        )
+    if not _inside(target, base_path):
+        raise FetchError(f"--out {out} is outside {base_path}. Use a folder inside it.")
     current = base_path
     for part in target.relative_to(base_path).parts:
         current = current / part
         if current.is_symlink():
-            raise FetchError(f"--out goes through a symlink: {current}")
+            raise FetchError(
+                f"--out goes through a symlink: {current}."
+                " Pick a folder with no symlink on the way."
+            )
     if current.exists() and not current.is_dir():
-        raise FetchError(f"--out is not a folder: {current}")
-    current.mkdir(parents=True, exist_ok=True)
+        raise FetchError(f"--out is not a folder: {current}. Pass a folder name.")
+    try:
+        current.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise FetchError(
+            f"cannot create {current}: {e}. Check the folder permissions."
+        ) from e
     return current
 
 
@@ -270,12 +301,50 @@ def _check_zip(path: Path) -> None:
         with zipfile.ZipFile(path) as zf:
             check_members(zf)
     except zipfile.BadZipFile as e:
-        raise FetchError(f"{path.name} is not a zip file") from e
+        raise FetchError(
+            f"{path.name} is not a zip file. Delete it, then run fetch again."
+        ) from e
 
 
 def _no_symlink(path: Path) -> None:
     if path.is_symlink():
-        raise FetchError(f"refusing to write through a symlink: {path}")
+        raise FetchError(
+            f"refusing to write through a symlink: {path}."
+            " Remove the symlink, then run fetch again."
+        )
+
+
+def open_new_file(path: Path) -> IO[bytes]:
+    _no_symlink(path)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        path.unlink(missing_ok=True)
+        return os.fdopen(os.open(path, flags, 0o600), "wb")
+    except OSError as e:
+        raise FetchError(
+            f"cannot write {path}: {e}. Check the folder permissions."
+        ) from e
+
+
+def _stream(source: Source, part: Path, opener: Opener) -> tuple[str, int]:
+    h = hashlib.sha256()
+    size = 0
+    try:
+        with opener(source.url) as response, open_new_file(part) as f:
+            while chunk := response.read(CHUNK):
+                size += len(chunk)
+                if size > MAX_ZIP_BYTES:
+                    raise FetchError(
+                        f"{source.url} is larger than {MAX_ZIP_BYTES} bytes"
+                    )
+                h.update(chunk)
+                f.write(chunk)
+    except (OSError, http.client.HTTPException) as e:
+        raise FetchError(
+            f"download of {source.url} failed: {e}."
+            " Check the connection, then run fetch again."
+        ) from e
+    return h.hexdigest(), size
 
 
 def _download(source: Source, folder: Path, opener: Opener) -> FetchedFile:
@@ -287,20 +356,10 @@ def _download(source: Source, folder: Path, opener: Opener) -> FetchedFile:
         _check_zip(final)
         return FetchedFile(source.year, final, source.sha256, final.stat().st_size)
     check_url(source.url)
-    h = hashlib.sha256()
-    size = 0
     try:
-        with opener(source.url) as response, part.open("wb") as f:
-            while chunk := response.read(CHUNK):
-                size += len(chunk)
-                if size > MAX_ZIP_BYTES:
-                    raise FetchError(
-                        f"{source.url} is larger than {MAX_ZIP_BYTES} bytes"
-                    )
-                h.update(chunk)
-                f.write(chunk)
-        if h.hexdigest() != source.sha256:
-            raise HashMismatch(source.year, source.sha256, h.hexdigest())
+        digest, size = _stream(source, part, opener)
+        if digest != source.sha256:
+            raise HashMismatch(source.year, source.sha256, digest)
         _check_zip(part)
         os.replace(part, final)
     finally:

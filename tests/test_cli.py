@@ -60,7 +60,7 @@ def test_fetch_downloads_and_runs_the_gate(
 
     monkeypatch.setattr(fetch, "fetch", fake_fetch)
     monkeypatch.setattr(fetch, "gate_file", fake_gate)
-    assert cli.main(["fetch", "--years", "2000-2001", "--out", "data/raw"]) == 0
+    assert cli.main(["fetch", "--years", "2000-2001", "--out", "data/raw"]) == 3
     assert seen == {"years": [2000, 2001], "out": Path("data/raw")}
     out = capsys.readouterr().out
     assert "2000 " + "ab" * 32 in out
@@ -83,3 +83,25 @@ def test_fetch_error_exits_1(
 def test_fetch_bad_years_exits_1(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["fetch", "--years", "1999"]) == 1
     assert "years must be" in capsys.readouterr().err
+
+
+def test_fetch_exit_0_when_every_year_passes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        fetch,
+        "fetch",
+        lambda years, out: [fetch.FetchedFile(y, Path("x"), "00", 1) for y in years],
+    )
+    monkeypatch.setattr(fetch, "gate_file", lambda year, path: report(year))
+    assert cli.main(["fetch", "--years", "2000"]) == 0
+    assert "all 1 years passed" in capsys.readouterr().out
+
+
+def test_fetch_help_lists_the_exit_codes(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["fetch", "--help"])
+    out = capsys.readouterr().out
+    assert "exit codes" in out
+    assert "3 the layout gate dropped" in out
+    assert "2003,2005" in out

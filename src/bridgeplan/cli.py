@@ -6,15 +6,29 @@ from pathlib import Path
 from bridgeplan import fetch, nbi
 
 NOT_BUILT = 2
+FETCH_ERROR = 1
+YEAR_DROPPED = 3
+FETCH_EPILOG = (
+    "exit codes: 0 all years downloaded and passed the layout gate, "
+    "1 fetch error, 3 the layout gate dropped at least one year (listed in the output)"
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bridgeplan")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    fetch = sub.add_parser("fetch")
-    fetch.add_argument("--years", default="2000-2025")
-    fetch.add_argument("--out", default="data/raw")
+    fetch = sub.add_parser("fetch", epilog=FETCH_EPILOG)
+    fetch.add_argument(
+        "--years",
+        default="2000-2025",
+        help="years, for example 2000-2025 or 2003,2005",
+    )
+    fetch.add_argument(
+        "--out",
+        default="data/raw",
+        help="folder inside the current folder for the zips (default data/raw)",
+    )
 
     build = sub.add_parser("build")
     build.add_argument("raw")
@@ -44,9 +58,10 @@ def run_fetch(years_text: str, out: str) -> int:
         reports = [fetch.gate_file(f.year, f.path) for f in files]
     except fetch.FetchError as e:
         print(f"bridgeplan fetch: {e}", file=sys.stderr)
-        return 1
-    print(nbi.apply_gate(reports).summary())
-    return 0
+        return FETCH_ERROR
+    result = nbi.apply_gate(reports)
+    print(result.summary())
+    return YEAR_DROPPED if result.dropped else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
