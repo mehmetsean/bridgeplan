@@ -269,7 +269,7 @@ def test_gate_median_ignores_zero_culvert_widths() -> None:
 def test_gate_ignores_non_highway_records_in_value_checks() -> None:
     def lines() -> Iterator[bytes]:
         yield from good_lines(1000)
-        for _ in range(2000):
+        for _ in range(500):
             blank = make_line(record_type="2", deck=" ", length="      ")
             yield blank.encode() + b"\n"
 
@@ -300,3 +300,68 @@ def test_check_result_share_with_no_rows() -> None:
 
 def test_good_fixture_values_are_complete() -> None:
     assert set(GOOD) == set(POSITIONS)
+
+
+@pytest.mark.parametrize("code", ["a", "3", "9", "0", " ", "*"])
+def test_gate_refuses_bad_record_types(code: str) -> None:
+    report = run(2024, edited(good_lines(1000), record_type=code))
+    assert not report.ok
+    assert any(r.startswith("Item 5A") for r in report.reasons)
+
+
+@pytest.mark.parametrize("code", ["2", "A", "Z"])
+def test_record_type_codes_are_valid_for_under_records(code: str) -> None:
+    assert nbi.parse_record(make_line(record_type=code), 2024).record_type == code
+
+
+def move_one_column(lines: Iterable[bytes], position: int) -> Iterator[bytes]:
+    for line in lines:
+        body = line.rstrip(b"\r\n")
+        i = position - 1
+        yield body[:i] + b" " + body[i:-1] + b"\n"
+
+
+def test_gate_fails_a_shifted_record_type() -> None:
+    report = run(2024, move_one_column(good_lines(1000), 19))
+    assert not report.ok
+    assert "shifted Item 5A" in report.reasons[0]
+
+
+def test_gate_fails_a_shifted_nhs() -> None:
+    report = run(2024, move_one_column(good_lines(1000), 360))
+    assert any(r.startswith("Item 104") for r in report.reasons)
+
+
+def test_nhs_and_nbis_limits_are_tight() -> None:
+    limits = {c.name: c.min_share for c in nbi.CHECKS}
+    assert limits["Item 104 NHS"] == 0.995
+    assert limits["Item 112 NBIS length"] == 0.995
+
+
+def test_gate_fails_year_built_after_the_file_year() -> None:
+    ok = run(2024, edited(good_lines(1000), year_built="2025"))
+    assert ok.ok
+    bad = run(2024, edited(good_lines(1000), year_built="2029"))
+    assert any(r.startswith("Item 27") for r in bad.reasons)
+
+
+def test_gate_median_drops_zero_widths() -> None:
+    def lines() -> Iterator[bytes]:
+        for i in range(1000):
+            width = "0000" if i % 3 else "0098"
+            yield make_line(structure=str(i).rjust(15, "0"), deck_width=width).encode()
+
+    report = run(2024, lines())
+    assert dict(report.medians)["Item 52 deck width"] == 98.0
+    assert report.ok
+
+
+def test_drop_summary_has_a_next_step() -> None:
+    bad = run(2023, good_lines(1000, 432))
+    text = nbi.apply_gate([bad]).summary()
+    assert text.endswith("then run fetch again.")
+
+
+def test_wrong_length_message_has_a_next_step() -> None:
+    with pytest.raises(ValueError, match="Check that the file is the 2024 NBI file"):
+        nbi.parse_record(make_line(432), 2024)

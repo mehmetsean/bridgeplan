@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 RATING_CODES = "0123456789N"
+RECORD_TYPES = "12ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 FIPS_STATES = frozenset(
     "01 02 04 05 06 08 09 10 11 12 13 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29"
     " 30 31 32 33 34 35 36 37 38 39 40 41 42 44 45 46 47 48 49 50 51 53 54 55 56"
@@ -13,6 +14,7 @@ FIPS_STATES = frozenset(
 )
 SAMPLE_STRIDE = 20
 MIN_SAMPLE = 200
+MIN_HIGHWAY_SHARE = 0.5
 MAX_OFF_LENGTH_SHARE = 0.30
 
 
@@ -107,7 +109,10 @@ def parse_record(line: bytes | str, year: int) -> Record:
     line = line.rstrip("\r\n")
     want = expected_length(year)
     if len(line) != want:
-        raise ValueError(f"record length {len(line)}, expected {want} for {year}")
+        raise ValueError(
+            f"record length {len(line)}, expected {want} for {year}."
+            f" Check that the file is the {year} NBI file."
+        )
     return Record(
         state=_text(line, "state"),
         structure=_text(line, "structure"),
@@ -164,7 +169,7 @@ def _rebuilt_ok(r: Record, year: int) -> bool:
 
 
 def _record_type_ok(r: Record, year: int) -> bool:
-    return len(r.record_type) == 1 and r.record_type.isalnum() and r.record_type != "0"
+    return len(r.record_type) == 1 and r.record_type in RECORD_TYPES
 
 
 CHECKS = (
@@ -192,9 +197,9 @@ CHECKS = (
         0.98,
     ),
     Check("Item 91 frequency", lambda r, y: r.frequency is not None, 0.98),
-    Check("Item 104 NHS", lambda r, y: r.nhs in ("0", "1"), 0.99),
+    Check("Item 104 NHS", lambda r, y: r.nhs in ("0", "1"), 0.995),
     Check("Item 106 year reconstructed", _rebuilt_ok, 0.98),
-    Check("Item 112 NBIS length", lambda r, y: r.nbis_length in ("Y", "N"), 0.99),
+    Check("Item 112 NBIS length", lambda r, y: r.nbis_length in ("Y", "N"), 0.995),
 )
 
 MEDIAN_BANDS = (
@@ -276,7 +281,12 @@ def _judge(
     highway = [r for r in sample if r.record_type == "1"]
     checks: list[CheckResult] = []
     medians: list[tuple[str, float]] = []
-    if modal == want and total and len(highway) < MIN_SAMPLE:
+    if modal == want and sample and len(highway) / len(sample) < MIN_HIGHWAY_SHARE:
+        reasons.append(
+            f"Item 5A = 1 in only {len(highway)} of {len(sample)} sampled records,"
+            f" need {MIN_HIGHWAY_SHARE:.0%} (shifted Item 5A?)"
+        )
+    elif modal == want and total and len(highway) < MIN_SAMPLE:
         reasons.append(
             f"only {len(highway)} sampled highway records, need {MIN_SAMPLE}"
         )
@@ -293,7 +303,7 @@ def _judge(
             if not low <= value <= high:
                 reasons.append(
                     f"{name}: median {value:g} is outside {low} to {high}"
-                    " (tenths of a meter slip?)"
+                    " (check the file for a tenths of a meter slip)"
                 )
     return YearReport(
         year,
@@ -346,6 +356,9 @@ class GateResult:
         lines = [f"layout gate: dropped {len(self.dropped)} year(s)"]
         for year, reasons in self.dropped:
             lines.append(f"  {year}: " + "; ".join(reasons))
+        lines.append(
+            "Check those files against docs/nbi_fields.md, then run fetch again."
+        )
         return "\n".join(lines)
 
 
