@@ -34,7 +34,7 @@ On a 16 GB Apple laptop with the 26 pinned zips (docs/nbi_fields.md), DIR holdin
 - `python scripts/panel_memory.py DIR 2000-2025 0.1 columns`: rows=877488, kept 128, peak 177 (the row build: 132 and 567).
 - `python scripts/panel_memory.py DIR 2024 1.0 columns`: rows=623192, kept 265, peak 436 (the row build: 305 and 713). One year keeps one key object per row, so the bytes per row are higher than for 26 years.
 - `python scripts/panel_time.py DIR 2000-2025 1.0 columns` printed build_seconds 155 to 166 over three runs. At sample 0.1 both builds took 99 to 101 seconds. The spec target is under 30 minutes.
-- The same script prints the peak resident memory of the whole process, which is noisier than the tracemalloc figure and includes Python and numpy: 1.56 and 1.78 GB when it only built, 2.04 to 2.28 GB in the runs of `panel_time.py`, which hashes the zips first (the cause was not found). So the 2 GB target is met by the tracemalloc measure and is close by the resident measure.
+- `panel_time.py` also prints the peak resident memory of the whole process (peak_rss_bytes), which includes Python, numpy and allocator slack. Three runs printed 2.04, 2.25 and 2.28 GB. By that measure the build is a little over 2 GB, so the target is met by the tracemalloc figure and not by the resident figure. Narrow Panel dtypes (see Consequences) would close it.
 
 ## Equality
 
