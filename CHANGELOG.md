@@ -11,4 +11,5 @@ All notable changes are listed here. The format follows Keep a Changelog.
 - Architecture decision records 1 to 9.
 - NBI reader: field table, record parser and a layout gate for the Coding Guide files (src/bridgeplan/nbi.py), with the item positions, units and Coding Guide page numbers in docs/nbi_fields.md.
 - `bridgeplan fetch`: pinned URLs and sha256 for the 2000 to 2025 yearly files (src/bridgeplan/sources.json), https and host checks, hash check and a zip guard (src/bridgeplan/fetch.py).
+- Text of 23 CFR 490.409 (b) and (c)(1) in docs/nbi_fields.md, and an ADR for the fetch exit codes (0, 1, 3).
 - Measured zip and unzipped sizes and record lengths per year in docs/nbi_fields.md.
