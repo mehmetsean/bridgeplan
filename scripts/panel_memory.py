@@ -12,7 +12,6 @@ from pathlib import Path
 
 from bridgeplan import columnar, fetch, panel
 
-
 METHODS = {"rows": panel.build_panel, "columns": columnar.build_panel}
 
 
