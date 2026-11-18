@@ -80,9 +80,26 @@ def in_sample(state: str, structure: str, rate: float) -> bool:
     return key_hash(state, structure) < int(rate * 2**64)
 
 
+RATING_CHECKS = (
+    "Item 58 deck",
+    "Item 59 superstructure",
+    "Item 60 substructure",
+    "Item 62 culvert",
+)
+
+
+def rating_fields(r: nbi.Record) -> tuple[str, ...]:
+    return (r.deck, r.superstructure, r.substructure, r.culvert)
+
+
 def first_failure(r: nbi.Record, year: int) -> str | None:
+    values = dict(zip(RATING_CHECKS, rating_fields(r), strict=True))
     for check in nbi.CHECKS:
-        if not check.test(r, year):
+        if check.name in values:
+            ok = values[check.name] in tuple(nbi.RATING_CODES) + ("",)
+        else:
+            ok = check.test(r, year)
+        if not ok:
             return f"invalid {check.name}"
     return None
 
@@ -131,6 +148,22 @@ def merge(
     latest[key] = row
 
 
+def drop_later_version(
+    record: nbi.Record,
+    year: int,
+    reason: str,
+    latest: MutableMapping[RowKey, Row],
+    counts: YearCounts,
+) -> None:
+    parsed = nbi.parse_mmyy(record.inspection)
+    if parsed is None:
+        return
+    when = resolve_year(parsed[1], year) * 12 + parsed[0]
+    old = latest.get((record.state, record.structure, when))
+    if old is not None and old.file_year < year:
+        counts[year]["later_version_dropped"] += 1
+
+
 def read_year(
     year: int,
     lines: Iterable[bytes],
@@ -158,8 +191,12 @@ def read_year(
         row = make_row(record, year)
         if isinstance(row, str):
             c[row] += 1
+            drop_later_version(record, year, row, latest, counts)
             continue
         c["read"] += 1
+        blanks = sum(1 for x in rating_fields(record) if x == "")
+        if blanks:
+            c["blank_rating"] += blanks
         if len(line) != want:
             c["off_length_read"] += 1
         key = (record.state, record.structure, row.year * 12 + row.month)
@@ -178,19 +215,30 @@ def _empty(sample: float, max_file_year: int | None, counts: Counts) -> Panel:
 
 
 def panel_from_rows(
-    latest: Mapping[RowKey, Row],
+    latest: MutableMapping[RowKey, Row],
     counts: Counts,
     sample: float,
     max_file_year: int | None,
 ) -> Panel:
+    """Build the arrays and empty latest, to keep the peak memory low."""
     if not latest:
         return _empty(sample, max_file_year, counts)
-    items = sorted(latest.items())
-    names = sorted({(k[0], k[1]) for k, _ in items})
-    index = {n: i for i, n in enumerate(names)}
-    bridge = np.array([index[(k[0], k[1])] for k, _ in items], dtype=np.int64)
-    table = np.array([row for _, row in items], dtype=np.int64)
+    order = sorted(latest)
+    rows = [latest[k] for k in order]
+    latest.clear()
+    names: list[tuple[str, str]] = []
+    ids: list[int] = []
+    for k in order:
+        if not names or names[-1] != (k[0], k[1]):
+            names.append((k[0], k[1]))
+        ids.append(len(names) - 1)
+    del order
+    bridge = np.array(ids, dtype=np.int64)
+    del ids
+    table = np.array(rows, dtype=np.int64)
+    del rows
     col = {name: table[:, i].copy() for i, name in enumerate(Row._fields)}
+    del table
     return Panel(
         keys=tuple(BridgeKey(s, t) for s, t in names),
         bridge=bridge,
@@ -218,6 +266,11 @@ def build_panel(
     sample: float = 0.10,
     max_file_year: int | None = None,
 ) -> Panel:
+    """Build the panel from the yearly zips in raw.
+
+    Pass only years that passed the layout gate. The zips are trusted as
+    written by fetch, which checks their sha256 against sources.json.
+    """
     if not 0 < sample <= 1:
         raise ValueError(f"sample must be above 0 and at most 1, got {sample}")
     years = sorted(y for y in raw if max_file_year is None or y <= max_file_year)

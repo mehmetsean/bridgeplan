@@ -451,3 +451,118 @@ def test_counts_helpers() -> None:
     assert (c.get(2020, "a"), c.get(2019, "a"), c.total("a")) == (2, 0, 5)
     assert c.reasons() == ["a", "b"]
     assert c.lines() == ["2020: a=2, b=1", "2021: a=3"]
+
+
+BLANK_CASES = [
+    ("blank bridge fields, numeric culvert", " ", " ", " ", "4", 4, 1, 3),
+    ("numeric bridge fields, blank culvert", "7", "6", "5", " ", 5, 0, 1),
+    ("blank and N mix", " ", "N", " ", "8", 8, 1, 2),
+    ("blank and numeric mix", " ", "6", "N", " ", 6, 0, 2),
+    ("N and blank culvert", "N", "N", "7", " ", 7, 0, 1),
+]
+
+
+@pytest.mark.parametrize("name,deck,sup,sub,cul,rating,is_culvert,blanks", BLANK_CASES)
+def test_blank_rating_is_not_applicable(
+    name: str,
+    deck: str,
+    sup: str,
+    sub: str,
+    cul: str,
+    rating: int,
+    is_culvert: int,
+    blanks: int,
+) -> None:
+    text = make_line(deck=deck, superstructure=sup, substructure=sub, culvert=cul)
+    latest, counts = read(2020, [text])
+    row = next(iter(latest.values()))
+    assert (row.rating, row.culvert) == (rating, is_culvert), name
+    assert counts[2020]["blank_rating"] == blanks, name
+
+
+def test_all_blank_is_no_rating() -> None:
+    text = make_line(deck=" ", superstructure=" ", substructure=" ", culvert=" ")
+    latest, counts = read(2020, [text])
+    assert latest == {}
+    assert counts[2020]["no_rating"] == 1
+    assert counts[2020]["blank_rating"] == 0
+
+
+def test_later_version_dropped_keeps_earlier_row() -> None:
+    latest: dict[RowKey, Row] = {}
+    counts: YearCounts = defaultdict(Counter)
+    panel.read_year(2020, lines_of(bridge_line("1", "0618", "7")), 1.0, latest, counts)
+    bad = [
+        bridge_line("1", "0618", "6", deck="X"),
+        bridge_line("1", "0618", "N", culvert="N", deck="N"),
+        bridge_line("1", "0418", "5", deck="X"),
+    ]
+    panel.read_year(2021, lines_of(*bad), 1.0, latest, counts)
+    assert counts[2021]["later_version_dropped"] == 2
+    assert counts[2021]["correction"] == 0
+    assert len(latest) == 1
+    assert next(iter(latest.values())).rating == 7
+    assert next(iter(latest.values())).file_year == 2020
+
+
+def test_later_version_dropped_not_counted_without_date() -> None:
+    latest: dict[RowKey, Row] = {}
+    counts: YearCounts = defaultdict(Counter)
+    panel.read_year(2020, lines_of(bridge_line("1", "0618", "7")), 1.0, latest, counts)
+    panel.read_year(
+        2021, lines_of(bridge_line("1", "1318", deck="X")), 1.0, latest, counts
+    )
+    assert counts[2021]["later_version_dropped"] == 0
+
+
+def test_start_side_features_culvert_and_age() -> None:
+    texts = [
+        bridge_line("1", "0620", "7", year_built="1960", material="1"),
+        bridge_line(
+            "1",
+            "0621",
+            "7",
+            year_built="2020",
+            material="2",
+            deck="N",
+            superstructure="N",
+            substructure="N",
+            culvert="7",
+        ),
+    ]
+    latest, _ = read(2021, texts)
+    tr = panel.transitions(panel.panel_from_rows(latest, Counts({}), 1.0, None))
+    assert tr.culvert.tolist() == [0]
+    assert tr.year_built.tolist() == [1960]
+    assert tr.material.tolist() == [1]
+    back = [texts[1].replace("0621", "0620"), texts[0].replace("0620", "0621")]
+    latest, _ = read(2021, back)
+    tr = panel.transitions(panel.panel_from_rows(latest, Counts({}), 1.0, None))
+    assert tr.culvert.tolist() == [1]
+    assert tr.year_built.tolist() == [2020]
+
+
+def test_pair_counted_in_end_year() -> None:
+    texts = [bridge_line("1", "1119", "7"), bridge_line("1", "0821", "7")]
+    latest, _ = read(2021, texts)
+    tr = panel.transitions(panel.panel_from_rows(latest, Counts({}), 1.0, None))
+    assert tr.start_year.tolist() == [2019]
+    assert tr.end_year.tolist() == [2021]
+    assert tr.counts.by_year == {2021: {"pairs": 1, "gap_ok": 1}}
+
+
+def test_future_two_digit_year_is_kept_and_its_pair_dropped() -> None:
+    texts = [bridge_line("1", "0624", "7"), bridge_line("1", "0125", "7")]
+    latest, counts = read(2024, texts)
+    assert counts[2024]["read"] == 2
+    pn = panel.panel_from_rows(latest, Counts({}), 1.0, None)
+    assert sorted(pn.year.tolist()) == [1925, 2024]
+    tr = panel.transitions(pn)
+    assert len(tr) == 0
+    assert tr.counts.by_year == {2024: {"pairs": 1, "gap_dropped": 1}}
+
+
+def test_keys_are_not_in_repr() -> None:
+    latest, _ = read(2020, [bridge_line("123", "0620")])
+    pn = panel.panel_from_rows(latest, Counts({}), 1.0, None)
+    assert "123" not in repr(pn)
