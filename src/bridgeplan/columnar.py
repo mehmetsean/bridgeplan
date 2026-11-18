@@ -62,11 +62,9 @@ class Columns:
                 d[name].append(getattr(row, name))
         d["valid"].append(row is not None)
 
-    def arrays(self) -> dict[str, Column]:
-        return {
-            n: np.frombuffer(a, dtype=np.dtype(a.typecode))
-            for n, a in self.data.items()
-        }
+    def take(self, name: str) -> Column:
+        buffer = self.data.pop(name)
+        return np.frombuffer(buffer, dtype=np.dtype(buffer.typecode))
 
 
 def build_panel(
@@ -90,20 +88,25 @@ def build_panel(
 def finish(
     cols: Columns, counts: YearCounts, sample: float, max_file_year: int | None
 ) -> Panel:
-    a = cols.arrays()
-    if not a["valid"].any():
+    valid = cols.take("valid")
+    if not valid.any():
         return panel.empty_panel(sample, max_file_year, panel.freeze(counts))
     names = list(cols.ids)
+    cols.ids.clear()
     by_name = sorted(range(len(names)), key=names.__getitem__)
     rank = np.empty(len(names), dtype=np.int64)
     rank[by_name] = np.arange(len(names))
-    key = rank[a.pop("kid")] * WHEN_SPAN + a["when"]
+    when = cols.take("when")
+    key = rank[cols.take("kid")] * WHEN_SPAN + when
     order = np.argsort(key, kind="stable")
     s_key = key[order]
     del key
-    s_valid = a.pop("valid")[order].astype(bool)
-    s_year = a["file_year"][order]
-    s_rating = a["rating"][order]
+    s_valid = valid[order].astype(bool)
+    del valid
+    file_year = cols.take("file_year")
+    s_year = file_year[order]
+    rating = cols.take("rating")
+    s_rating = rating[order]
     here = np.arange(len(order))
     count_drops(counts, s_key, s_valid, s_year, s_rating, here)
     valid_at = here[s_valid]
@@ -112,16 +115,23 @@ def finish(
     kept = order[valid_at[last]]
     kept_key = valid_key[last]
     del order, s_key, s_valid, s_year, s_rating, here, valid_at, valid_key
-    when = a.pop("when")[kept].astype(np.int64)
-    year = (when - 1) // 12
-    fields = {n: a.pop(n)[kept].astype(np.int64) for n in list(a)}
+    wide = when[kept].astype(np.int64)
+    del when
+    year = (wide - 1) // 12
+    fields = {
+        "file_year": file_year[kept].astype(np.int64),
+        "rating": rating[kept].astype(np.int64),
+    }
+    del file_year, rating
+    for name in list(cols.data):
+        fields[name] = cols.take(name)[kept].astype(np.int64)
     new_bridge = np.append(True, np.diff(kept_key // WHEN_SPAN) != 0)
     used = (kept_key // WHEN_SPAN)[new_bridge]
     return Panel(
         keys=tuple(BridgeKey(*names[by_name[i]]) for i in used.tolist()),
         bridge=np.cumsum(new_bridge) - 1,
         year=year,
-        month=when - 12 * year,
+        month=wide - 12 * year,
         counts=panel.freeze(counts),
         sample=sample,
         max_file_year=max_file_year,

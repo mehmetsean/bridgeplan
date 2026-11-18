@@ -21,8 +21,8 @@ The spec fixes the panel (one row per bridge and routine inspection), dedup per 
 
 Reading is O(R) for R records, dedup is O(M) for M kept rows, the final sort is O(M log M) and transitions are O(M) with array operations. Memory is O(M). Measured with tracemalloc through `scripts/panel_memory.py` (tracemalloc slows the build, so these are memory figures, not timings), with DIR holding the pinned zips:
 
-- `python scripts/panel_memory.py DIR 2024 1.0` gives rows=623192, kept_bytes_per_row=305, peak_bytes_per_row=713.
-- `python scripts/panel_memory.py DIR 2000-2025 0.1` gives rows=877488, kept_bytes_per_row=132, peak_bytes_per_row=567 (all 26 pinned years).
+- `python scripts/panel_memory.py DIR 2024 1.0 rows` gives rows=623192, kept_bytes_per_row=305, peak_bytes_per_row=713.
+- `python scripts/panel_memory.py DIR 2000-2025 0.1 rows` gives rows=877488, kept_bytes_per_row=132, peak_bytes_per_row=567 (all 26 pinned years).
 
 Estimate, not a measurement: 26 years at sample 0.1 is 877,488 rows (measured above). Assuming rows scale linearly with the sample, sample 1.0 is 8,774,880 rows (10 times as many). Times 713 peak bytes per row (the larger of the two measured peaks, not a proven upper bound), that is about 6.3 GB. By this estimate, the 2 GB RAM target in docs/spec.md is not met by `build_panel(raw, 1.0)`. The columnar build comes in PR 4b with the npz cache: per-year numpy columns, one lexsort for dedup and bridge keys interned to integer ids.
 

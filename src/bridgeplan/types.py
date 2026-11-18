@@ -30,7 +30,7 @@ def gap_years(months: int) -> int | None:
     return (months - 6) // 12 + 1
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class BridgeKey:
     state: str
     structure: str
