@@ -23,8 +23,7 @@ def class_of(rating: int) -> str:
 
 
 def gap_years(months: int) -> int | None:
-    # 6 to 17 is 1, 18 to 29 is 2, 30 to 41 is 3, 42 to 53 is 4
-    if months < 6 or months > 53:
+    if months < 6 or months > 12 * MAX_GAP_YEARS + 5:
         return None
     return (months - 6) // 12 + 1
 
