@@ -12,12 +12,12 @@ build/
 *.egg-info/
 
 # data and downloads
-data/
-raw/
+/data/
+/raw/
 *.zip
 *.npz
-eval/
-plan/
+/eval/
+/plan/
 
 # the global ignore hides CSV, so track the small ones
 !examples/
