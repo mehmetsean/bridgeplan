@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from numpy.typing import NDArray
@@ -69,7 +69,7 @@ class Counts:
 
 @dataclass(frozen=True)
 class Panel:
-    keys: tuple[BridgeKey, ...]
+    keys: tuple[BridgeKey, ...] = field(repr=False)
     bridge: IntArray
     year: IntArray
     month: IntArray
