@@ -122,7 +122,8 @@ def parse_prefix(line: bytes | str) -> Record:
     line = line.rstrip("\r\n")
     if len(line) < LAST_POSITION:
         raise ValueError(
-            f"record length {len(line)}, need at least {LAST_POSITION} to read"
+            f"record length {len(line)}, need at least {LAST_POSITION} to read."
+            " Check that each line is one whole NBI record."
         )
     return Record(
         state=_text(line, "state"),

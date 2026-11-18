@@ -293,7 +293,10 @@ def _tally(counts: YearCounts, reason: str, years: IntArray) -> None:
 
 def transitions(panel: Panel, rule: str = "main") -> Transitions:
     if rule not in WORK_RULES:
-        raise ValueError(f"work rule must be one of {WORK_RULES}, got {rule!r}")
+        raise ValueError(
+            f"work rule must be one of {WORK_RULES}, got {rule!r}."
+            " Use one of these names, such as 'main'."
+        )
     counts: YearCounts = defaultdict(Counter)
     start = np.flatnonzero(panel.bridge[1:] == panel.bridge[:-1])
     end = start + 1
