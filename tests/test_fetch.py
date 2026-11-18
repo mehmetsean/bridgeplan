@@ -684,3 +684,15 @@ def test_read_lines_wraps_a_file_that_is_not_a_zip(tmp_path: Path) -> None:
     path.write_bytes(b"not a zip")
     with pytest.raises(fetch.FetchError, match="cannot read x.zip"):
         list(fetch.read_lines(path))
+
+
+def test_sha256_wraps_a_read_error(tmp_path: Path) -> None:
+    missing = tmp_path / "gone.zip"
+    with pytest.raises(fetch.FetchError, match="Check the file, then run fetch"):
+        fetch._sha256_of(missing)
+
+
+def test_check_zip_wraps_a_read_error(tmp_path: Path) -> None:
+    missing = tmp_path / "gone.zip"
+    with pytest.raises(fetch.FetchError, match="Check the file, then run fetch"):
+        fetch._check_zip(missing)

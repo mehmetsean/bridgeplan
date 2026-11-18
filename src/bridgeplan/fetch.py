@@ -309,9 +309,14 @@ def parse_years(text: str) -> list[int]:
 
 def _sha256_of(path: Path) -> str:
     h = hashlib.sha256()
-    with path.open("rb") as f:
-        while chunk := f.read(CHUNK):
-            h.update(chunk)
+    try:
+        with path.open("rb") as f:
+            while chunk := f.read(CHUNK):
+                h.update(chunk)
+    except OSError as e:
+        raise FetchError(
+            f"cannot read {path}: {e}. Check the file, then run fetch again."
+        ) from e
     return h.hexdigest()
 
 
@@ -322,6 +327,10 @@ def _check_zip(path: Path) -> None:
     except zipfile.BadZipFile as e:
         raise FetchError(
             f"{path.name} is not a zip file. Delete it, then run fetch again."
+        ) from e
+    except OSError as e:
+        raise FetchError(
+            f"cannot read {path}: {e}. Check the file, then run fetch again."
         ) from e
 
 
