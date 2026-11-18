@@ -48,8 +48,26 @@ def test_prints_counts(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
 def test_missing_and_help(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     mod = load()
     assert mod.main(["x", str(tmp_path), "2020"]) == 1
+    captured = capsys.readouterr()
+    assert "Missing" in captured.err
+    assert captured.out == ""
     assert mod.main(["x", "-h"]) == 0
     assert "Usage" in capsys.readouterr().out
+
+
+def test_os_error_is_reported(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    two_years(tmp_path)
+
+    def broken(year: int, path: Path, sources: object = None) -> None:
+        raise OSError("disk problem")
+
+    monkeypatch.setattr(fetch, "verify_file", broken)
+    assert load().main(["x", str(tmp_path), "2020"]) == 1
+    assert "disk problem" in capsys.readouterr().err
 
 
 def test_truncated_zip_fails_hash(
