@@ -158,7 +158,7 @@ One feature per PR, commits under about 800 lines except generated data.
 1. spec: this file.
 2. scaffold: LICENSE, stub README, pyproject (numpy, highspy), types, CLI stub, CI, Dependabot, CodeQL, .gitignore for data/ with override lines so CSV files in examples/ and src/bridgeplan/data/ are committed, ADRs (public data and no single state by default, years 2000 to 2025, lowest-rating state, EM yearly chain, time-based splits and per-origin dedup, MILP over option columns, precomputed v0.1 demo, aggregates only in public pages).
 3. NBI reader and fetch: field table, layout gate, docs/nbi_fields.md, sources.json pins, zip guard, fixtures; `fetch`.
-4. panel: dedup per origin, transitions, work flags, sampling (PR 4a); the columnar build, the npz cache and `build` (PR 4b); the examples/ sample and make_examples.py (PR 4c).
+4. panel, in three parts: (a) dedup per origin, transitions, work flags and sampling; (b) the columnar build, the npz cache and `build`; (c) the examples/ sample and make_examples.py.
 5. forecasts: persistence, per-gap empirical, pooled and cohort EM chains, PoF, empirical action effects.
 6. evaluation: rolling origins, time guard, metrics, calibration, sensitivity rows, bootstraps, multi-step check, measured.json, make_measured.py; `evaluate`, `reproduce --quick`.
 7. plan: deck area, unit cost table, assumptions.json, options, MILP, worst-first, worst-first-menu, greedy, LP bound, metrics, plan intervals; `plan`.
