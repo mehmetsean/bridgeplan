@@ -169,12 +169,13 @@ def read_array(
     if len(shape) != 1 or shape[0] > cap:
         raise CacheError(f"{path} column {name} has shape {shape}. {REBUILD}")
     out = np.empty(shape[0], dtype=dtype)
-    view = memoryview(out.view(np.uint8))
+    view = out.view(np.uint8)
     for start in range(0, len(view), CHUNK):
-        part = f.read(min(CHUNK, len(view) - start))
-        if len(part) != min(CHUNK, len(view) - start):
+        n = min(CHUNK, len(view) - start)
+        part = f.read(n)
+        if len(part) != n:
             raise CacheError(f"{path} column {name} is cut short. {REBUILD}")
-        view[start : start + len(part)] = part
+        view[start : start + n] = np.frombuffer(part, dtype=np.uint8)
     return out
 
 

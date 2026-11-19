@@ -827,6 +827,37 @@ def test_negative_count(tmp_path: Path, value: int) -> None:
     expect_refused(path, "bad counts.*build again")
 
 
+@pytest.mark.parametrize(
+    ("values", "dtype"),
+    [
+        ([7], "i1"),
+        ([1, -2, 3, -4], "i1"),
+        ([1, -2, 3, -4, 5], "i1"),
+        ([1, -2, 3, -4, 5, 6, 7, 8, 9], "i1"),
+        ([-5, 6, 7], "i2"),
+        ([1, 2, 3], "i4"),
+        ([0.5, 1.5, -2.5], "f4"),
+    ],
+)
+def test_chunked_fill_round_trip(
+    values: list[float], dtype: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cache, "CHUNK", 4)
+    out = io.BytesIO()
+    np.save(out, np.array(values, dtype=dtype))
+    out.seek(0)
+    monkeypatch.setattr(np, "empty", np.zeros)
+    got = cache.read_array(Path("x.npz"), "col", out, 100, np.dtype(dtype))
+    assert got.dtype == np.dtype(dtype)
+    assert got.tolist() == values
+
+
+def test_zero_count_loads(tmp_path: Path) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, counts={"2020": {"x": 0}})
+    assert len(cache.load_panel(path, HASHES)) > 0
+
+
 def test_file_size_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, built = saved(tmp_path)
     size = path.stat().st_size
