@@ -1,0 +1,20 @@
+# Data
+
+This file is a short version. The full record (page update dates, the notice from the FHWA download page word for word) is completed in the docs PR before release 0.1.0.
+
+## FHWA National Bridge Inventory (NBI)
+
+- Page: https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm
+- Files: one zip per year, URL and sha256 pinned in src/bridgeplan/sources.json (years 2000 to 2025, pins retrieved 2026-11-17).
+- No license text was found on these pages. This file makes no claim about the license status of the data.
+- FHWA says the data may be corrected during the year and should not be used for route clearance.
+- The zips are not part of this repo. Get them with `bridgeplan fetch`, which checks each sha256 pin.
+
+## examples/
+
+- What: a 0.25 percent sample of bridges, routine inspections only, in `examples/panel_sample.csv`, with `README.txt` and `manifest.json`.
+- Sample rule: a bridge (state code and structure number) is kept when its blake2b hash is below 0.0025 of the hash range (`panel.in_sample`), so the same bridges are kept in every year.
+- Fields: state, structure, year, month, rating (lowest applicable rating, ADR 4), culvert flag, year built, year reconstructed, inspection frequency in months, material, length, deck width, approach width, NHS code and the year of the file the row came from.
+- Changes bridgeplan made: field selection, hash sampling, one row per bridge and inspection month (later file wins), rows with no usable rating dropped. Counts of each drop are in ADR 11.
+- Size: under 3 MB in total. `manifest.json` has the sha256 and row count of each file and the url and sha256 of each source zip used.
+- Make it: `bridgeplan fetch`, then `python scripts/make_examples.py build data/raw`. Check it: `python scripts/make_examples.py --check` (no download needed).
