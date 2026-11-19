@@ -328,9 +328,15 @@ def test_oversized_declared_shape(tmp_path: Path) -> None:
 
 
 def test_declared_shape_longer_than_the_data(tmp_path: Path) -> None:
-    path, _ = saved(tmp_path)
-    put_member(path, "rating", fake_member(1000))
+    path, built = saved(tmp_path)
+    put_member(path, "rating", fake_member(len(built)))
     expect_refused(path, "cut short")
+
+
+def test_declared_shape_above_the_row_count(tmp_path: Path) -> None:
+    path, built = saved(tmp_path)
+    put_member(path, "rating", fake_member(len(built) + 1) + bytes(len(built) + 1))
+    expect_refused(path, "has shape")
 
 
 def test_oversized_member(tmp_path: Path) -> None:
@@ -473,3 +479,222 @@ def test_file_mode_follows_the_umask(tmp_path: Path) -> None:
     finally:
         os.umask(old)
     assert path.stat().st_mode & 0o777 == 0o644
+
+
+def patch_header(path: Path, name: str, **fields: int) -> None:
+    raw = bytearray(path.read_bytes())
+    with zipfile.ZipFile(path) as zf:
+        offset = zf.getinfo(f"{name}.npy").header_offset
+    central = raw.index(f"{name}.npy".encode(), raw.index(b"PK\x01\x02")) - 46
+    while raw[central : central + 4] != b"PK\x01\x02" or (
+        raw[central + 46 : central + 46 + len(name) + 4] != f"{name}.npy".encode()
+    ):
+        central = raw.index(b"PK\x01\x02", central + 1)
+    places = {"flags": (8, 2, 6, 2), "method": (10, 2, 4, 2)}
+    for field, value in fields.items():
+        c_at, size, l_at, _ = places[field]
+        raw[central + c_at : central + c_at + size] = value.to_bytes(size, "little")
+        raw[offset + l_at : offset + l_at + size] = value.to_bytes(size, "little")
+    path.write_bytes(bytes(raw))
+
+
+def stored_copy(path: Path) -> None:
+    with zipfile.ZipFile(path) as zf:
+        items = {i.filename: zf.read(i) for i in zf.infolist()}
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as zf:
+        for member, content in items.items():
+            zf.writestr(member, content)
+
+
+def test_corrupt_deflate_stream(tmp_path: Path) -> None:
+    path, _ = saved(tmp_path)
+    stored_copy(path)
+    patch_header(path, "meta", method=zipfile.ZIP_DEFLATED)
+    expect_refused(path, "cannot read.*build again")
+
+
+def test_encrypted_member(tmp_path: Path) -> None:
+    path, _ = saved(tmp_path)
+    patch_header(path, "meta", flags=1)
+    expect_refused(path, "cannot read.*build again")
+
+
+def test_unexpected_compression(tmp_path: Path) -> None:
+    path, _ = saved(tmp_path)
+    with zipfile.ZipFile(path) as zf:
+        items = {i.filename: zf.read(i) for i in zf.infolist()}
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_BZIP2) as zf:
+        for member, content in items.items():
+            zf.writestr(member, content)
+    expect_refused(path, "unexpected compression")
+
+
+@pytest.mark.parametrize("raw", ["Infinity", "1e999", "-Infinity"])
+def test_infinite_count(tmp_path: Path, raw: str) -> None:
+    path, _ = saved(tmp_path)
+
+    def change(d: dict[str, Any]) -> None:
+        text = json.dumps(json.loads(d["meta"].tobytes()) | {"counts": "@"})
+        text = text.replace('"@"', '{"2018": {"read": ' + raw + "}}")
+        d["meta"] = np.frombuffer(text.encode(), dtype=np.uint8)
+
+    rewrite(path, change)
+    expect_refused(path, "bad counts.*build again")
+
+
+@pytest.mark.parametrize("value", [1999, 2026, 10**30, -1])
+def test_max_file_year_out_of_range(tmp_path: Path, value: int) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, max_file_year=value)
+    expect_refused(path, "max_file_year")
+
+
+@pytest.mark.parametrize("year", ["1999", "2026", "0"])
+def test_counts_year_out_of_range(tmp_path: Path, year: str) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, counts={year: {"read": 1}})
+    expect_refused(path, "bad counts")
+
+
+@pytest.mark.parametrize("value", ["x", None, True, 1.5, -1, [1]])
+def test_bad_row_count(tmp_path: Path, value: object) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, rows=value)
+    expect_refused(path, "row count|claims")
+
+
+def test_row_count_over_the_cap(tmp_path: Path) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, rows=cache.MAX_ROWS + 1)
+    expect_refused(path, "claims")
+
+
+def test_row_count_that_differs_from_the_columns(tmp_path: Path) -> None:
+    path, built = saved(tmp_path)
+    edit_meta(path, rows=len(built) + 1)
+    expect_refused(path, "do not fit together")
+    edit_meta(path, rows=len(built) - 1)
+    expect_refused(path, "has shape")
+
+
+def test_meta_is_read_before_the_columns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, format=99)
+    seen: list[str] = []
+    real = cache.read_array
+
+    def spy(path: Path, name: str, *args: Any) -> Any:
+        seen.append(name)
+        return real(path, name, *args)
+
+    monkeypatch.setattr(cache, "read_array", spy)
+    expect_refused(path, "format 99")
+    assert seen == ["meta"]
+
+
+def test_meta_member_over_one_million_bytes(tmp_path: Path) -> None:
+    path, _ = saved(tmp_path)
+    blob = np.frombuffer(b" " * 1_100_000, dtype=np.uint8)
+    rewrite(path, lambda d: d.update(meta=blob))
+    expect_refused(path, "too large")
+
+
+def test_meta_header_claiming_over_one_million_bytes(tmp_path: Path) -> None:
+    path, _ = saved(tmp_path)
+    put_member(path, "meta", fake_member(1_000_001, "|u1") + bytes(1_000_001))
+    expect_refused(path, "has shape")
+
+
+def header_with_shape(body: str) -> bytes:
+    text = "{'descr': '|i1', 'fortran_order': False, 'shape': " + body + "}\n"
+    return b"\x93NUMPY\x02\x00" + len(text).to_bytes(4, "little") + text.encode()
+
+
+@pytest.mark.parametrize("body", ["[" * 300 + "]" * 300, "-" * 9000 + "1"])
+def test_deeply_nested_npy_header(tmp_path: Path, body: str) -> None:
+    path, _ = saved(tmp_path)
+    put_member(path, "rating", header_with_shape(body))
+    expect_refused(path, "cannot read.*build again")
+
+
+def test_recursion_error_in_the_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, _ = saved(tmp_path)
+
+    def deep(*args: object) -> None:
+        raise RecursionError("too deep")
+
+    monkeypatch.setattr(cache, "read_array", deep)
+    expect_refused(path, "cannot read.*build again")
+
+
+def test_meta_without_sha256_is_refused(tmp_path: Path) -> None:
+    path, _ = saved(tmp_path)
+
+    def change(d: dict[str, Any]) -> None:
+        meta = json.loads(d["meta"].tobytes())
+        del meta["sha256"]
+        d["meta"] = np.frombuffer(json.dumps(meta).encode(), dtype=np.uint8)
+
+    rewrite(path, change)
+    expect_refused(path, "other input files")
+
+
+def set_at(name: str, value: Any) -> Any:
+    def change(d: dict[str, Any]) -> None:
+        column = d[name].copy()
+        column[len(column) // 2] = value
+        d[name] = column
+
+    return change
+
+
+def set_year_offset(name: str, offset: int) -> Any:
+    def change(d: dict[str, Any]) -> None:
+        column = d[name].copy()
+        column[len(column) // 2] = d["file_year"][len(column) // 2] + offset
+        d[name] = column
+
+    return change
+
+
+def drop_bridge_by_one(d: dict[str, Any]) -> None:
+    column = d["bridge"].copy()
+    j = int(np.flatnonzero(column >= 1)[0]) + 1
+    column[j] = column[j - 1] - 1
+    d["bridge"] = column
+
+
+def bridge_equals_key_count(d: dict[str, Any]) -> None:
+    column = d["bridge"].copy()
+    column[-1] = len(d["key_state"])
+    d["bridge"] = column
+
+
+OFF_BY_ONE = {
+    "culvert -1": set_at("culvert", -1),
+    "file_year before first": set_at("file_year", 1999),
+    "year after file_year": set_year_offset("year", 1),
+    "year 100 before file_year": set_year_offset("year", -100),
+    "bridge -1": set_at("bridge", -1),
+    "bridge down by one": drop_bridge_by_one,
+    "bridge equals key count": bridge_equals_key_count,
+}
+
+
+@pytest.mark.parametrize("case", list(OFF_BY_ONE))
+def test_values_just_outside_the_limits(tmp_path: Path, case: str) -> None:
+    path, built = saved(tmp_path)
+    assert built.n_bridges > 2
+    rewrite(path, OFF_BY_ONE[case])
+    expect_refused(path, "out of range")
+
+
+@pytest.mark.parametrize("value", [1.0001, 2])
+def test_sample_just_above_one(tmp_path: Path, value: float) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, sample=value)
+    expect_refused(path, "outside 0 to 1")

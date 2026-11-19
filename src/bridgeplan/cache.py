@@ -3,7 +3,9 @@
 import json
 import os
 import tempfile
+import tokenize
 import zipfile
+import zlib
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -22,14 +24,27 @@ from bridgeplan.types import (
 
 FORMAT = 1
 MAX_FILE_BYTES = 200_000_000
-MAX_ROWS = 50_000_000
+MAX_ROWS = 20_000_000
 MAX_META_BYTES = 1_000_000
 HEADER_SLACK = 10_000
 REBUILD = "Run bridgeplan build again."
 KEY_TYPES = {"key_state": STATE_TYPE, "key_structure": STRUCTURE_TYPE}
 COLUMN_TYPES = {**NARROW, **KEY_TYPES}
 MEMBERS = {f"{name}.npy" for name in COLUMN_TYPES} | {"meta.npy"}
-META_KEYS = {"format", "code_version", "sample", "max_file_year", "counts"}
+META_KEYS = {"format", "code_version", "sample", "max_file_year", "counts", "rows"}
+METHODS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+READ_ERRORS = (
+    OSError,
+    ValueError,
+    EOFError,
+    RecursionError,
+    MemoryError,
+    tokenize.TokenError,
+    RuntimeError,
+    NotImplementedError,
+    zlib.error,
+    zipfile.BadZipFile,
+)
 
 
 class CacheError(Exception):
@@ -66,6 +81,7 @@ def save_panel(panel: Panel, path: Path, inputs: Mapping[int, str]) -> None:
     arrays["key_structure"] = panel.key_structure.astype(STRUCTURE_TYPE)
     meta = {
         "format": FORMAT,
+        "rows": len(panel),
         "code_version": bridgeplan.__version__,
         "years": sorted(inputs),
         "sha256": {str(y): inputs[y] for y in sorted(inputs)},
@@ -100,31 +116,39 @@ def load_panel(
         raise CacheError(f"{path} is over {MAX_FILE_BYTES} bytes. {REBUILD}")
     try:
         with zipfile.ZipFile(path) as zf:
-            data = read_members(path, zf)
-    except (OSError, ValueError, EOFError, RecursionError, zipfile.BadZipFile) as e:
-        raise CacheError(f"cannot read {path}: {e}. {REBUILD}") from e
-    meta = read_meta(path, data.pop("meta"))
-    check_meta(path, meta, inputs, sample)
+            check_members(path, zf)
+            meta = read_meta(path, read_member(path, zf, "meta", MAX_META_BYTES))
+            check_meta(path, meta, inputs, sample)
+            data = read_columns(path, zf, meta["rows"])
+    except READ_ERRORS as e:
+        raise CacheError(f"cannot read {path}: {e!r}. {REBUILD}") from e
     return build_panel(path, data, meta)
 
 
-def read_members(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
-    names = [i.filename for i in zf.infolist()]
+def check_members(path: Path, zf: zipfile.ZipFile) -> None:
+    infos = zf.infolist()
+    names = [i.filename for i in infos]
     if len(names) != len(set(names)) or set(names) != MEMBERS:
         raise CacheError(f"{path} does not hold the expected arrays. {REBUILD}")
-    sizes: dict[str, tuple[int, np.dtype[Any]]] = {
-        n: (MAX_ROWS, t) for n, t in COLUMN_TYPES.items()
-    }
-    sizes["meta"] = (MAX_META_BYTES, np.dtype(np.uint8))
-    data = {}
-    for name, (cap, dtype) in sizes.items():
-        info = zf.getinfo(f"{name}.npy")
-        if info.file_size > cap * dtype.itemsize + HEADER_SLACK:
-            raise CacheError(f"{path} member {name} is too large. {REBUILD}")
-        with zf.open(info) as f:
-            data[name] = read_array(path, name, f, cap, dtype)
-    lengths = {len(a) for n, a in data.items() if n not in KEY_TYPES and n != "meta"}
-    if len(lengths) != 1 or len(data["key_state"]) != len(data["key_structure"]):
+    if any(i.compress_type not in METHODS for i in infos):
+        raise CacheError(f"{path} uses an unexpected compression. {REBUILD}")
+
+
+def read_member(
+    path: Path, zf: zipfile.ZipFile, name: str, cap: int
+) -> np.ndarray[Any, Any]:
+    dtype = COLUMN_TYPES.get(name, np.dtype(np.uint8))
+    info = zf.getinfo(f"{name}.npy")
+    if info.file_size > cap * dtype.itemsize + HEADER_SLACK:
+        raise CacheError(f"{path} member {name} is too large. {REBUILD}")
+    with zf.open(info) as f:
+        return read_array(path, name, f, cap, dtype)
+
+
+def read_columns(path: Path, zf: zipfile.ZipFile, rows: int) -> dict[str, Any]:
+    data = {name: read_member(path, zf, name, rows) for name in COLUMN_TYPES}
+    wrong = any(len(a) != rows for n, a in data.items() if n not in KEY_TYPES)
+    if wrong or len(data["key_state"]) != len(data["key_structure"]):
         raise CacheError(f"{path} columns do not fit together. {REBUILD}")
     return data
 
@@ -160,6 +184,11 @@ def read_meta(path: Path, raw: Any) -> dict[str, Any]:
     return meta
 
 
+def is_year(value: Any) -> bool:
+    ok = isinstance(value, int) and not isinstance(value, bool)
+    return ok and fetch.FIRST_YEAR <= value <= fetch.LAST_YEAR
+
+
 def check_meta(
     path: Path,
     meta: dict[str, Any],
@@ -184,8 +213,13 @@ def check_meta(
     if sample is not None and found != sample:
         raise CacheError(f"{path} has sample {found}, expected {sample}. {REBUILD}")
     origin = meta["max_file_year"]
-    if isinstance(origin, bool) or not (origin is None or isinstance(origin, int)):
+    if origin is not None and not is_year(origin):
         raise CacheError(f"{path} has a bad max_file_year. {REBUILD}")
+    rows = meta["rows"]
+    if isinstance(rows, bool) or not isinstance(rows, int):
+        raise CacheError(f"{path} has a bad row count. {REBUILD}")
+    if not 0 <= rows <= MAX_ROWS:
+        raise CacheError(f"{path} claims {rows} rows, over {MAX_ROWS}. {REBUILD}")
     want = {str(y): h for y, h in inputs.items()}
     if meta.get("sha256") != want:
         raise CacheError(
@@ -219,8 +253,10 @@ def build_panel(path: Path, data: dict[str, Any], meta: dict[str, Any]) -> Panel
                 for y, c in meta["counts"].items()
             }
         )
-    except (AttributeError, TypeError, ValueError) as e:
+    except (AttributeError, TypeError, ValueError, OverflowError) as e:
         raise CacheError(f"{path} has bad counts: {e!r}. {REBUILD}") from e
+    if not all(is_year(y) for y in counts.by_year):
+        raise CacheError(f"{path} has bad counts: year out of range. {REBUILD}")
     check_values(path, data)
     return Panel(
         counts=counts,
