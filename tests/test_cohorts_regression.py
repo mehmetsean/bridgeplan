@@ -5,7 +5,7 @@ from bridgeplan.markov import allowed_cells
 from bridgeplan.types import CohortSpec, FloatArray
 from markov_helpers import make_cohort_tr
 
-# only 1-year gaps, so the MAP estimate has a closed form
+# closed form
 
 
 def closed_form(counts: FloatArray, prior: FloatArray, kappa: float) -> FloatArray:

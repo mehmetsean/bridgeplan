@@ -54,7 +54,6 @@ def fit_cohorts(
     if not (math.isfinite(kappa) and kappa >= 0):
         raise ValueError(f"kappa must be finite and 0 or more, got {kappa}")
     spec = spec or CohortSpec()
-    # a passed pooled chain keeps its own alpha and seed
     pooled = pooled or fit_chain(tr, alpha, seed)
     extra = kappa * pooled.matrix
     cohort = spec.cohort_of(table_of(tr))

@@ -15,7 +15,7 @@ def pof(
     years: int,
     start_year: int | None = None,
 ) -> FloatArray:
-    """Probability of poor condition, shape (n, years).
+    """Probability of poor condition (rating 0 to 4), shape (n, years).
 
     Column t - 1 is plan year t. Plan year t is calendar year
     start_year + t - 1. Without start_year, plan year 1 is the year after
