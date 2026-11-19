@@ -152,3 +152,16 @@ def test_regression_from_panel_rows() -> None:
     got = action_effects(tr, min_cases=1)
     assert got.rehab.probs[7] == 1.0
     assert got.rehab.n_cases == 1
+
+
+def test_constants_are_pinned() -> None:
+    assert MIN_CASES == 500
+    assert REPLACE_FALLBACK == 9
+    assert REHAB_FALLBACK == 7
+
+
+def test_end_rating_out_of_range_is_refused() -> None:
+    for bad in (10, -1):
+        tr = with_flags([bad], [True], [False])
+        with pytest.raises(ValueError, match="end_rating"):
+            action_effects(tr, min_cases=1)

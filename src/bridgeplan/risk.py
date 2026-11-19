@@ -83,6 +83,12 @@ def action_effects(
     later inspection. Rows with end_year after last_year are ignored. Below
     min_cases rows an action gets a point mass at 9 (replace) or 7 (rehab).
     """
+    if len(train) and (
+        train.end_rating.min() < 0 or train.end_rating.max() >= N_STATES
+    ):
+        raise ValueError(
+            f"end_rating must be in 0 to {N_STATES - 1}, got values outside it."
+        )
     use = np.ones(len(train), dtype=np.bool_)
     if last_year is not None:
         use = train.end_year <= last_year
