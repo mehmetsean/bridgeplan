@@ -28,6 +28,8 @@ jobs:
       - run: ruff format --check .
       - run: mypy --strict src tests scripts
       - run: pytest --cov=bridgeplan --cov-report=term-missing --cov-fail-under=100
+      - if: hashFiles('examples/manifest.json') != ''
+        run: python scripts/make_examples.py --check
 
   ci:
     name: ci
