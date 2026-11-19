@@ -3,7 +3,7 @@ import numpy as np
 from bridgeplan import panel
 from bridgeplan.types import NARROW, Counts, MarkovModel, Panel
 
-# one row: bridge, year, month, rating, year_built, reconstructed
+# row layout
 Rec = tuple[int, int, int, int, int, int]
 
 
