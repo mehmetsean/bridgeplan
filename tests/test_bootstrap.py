@@ -79,6 +79,7 @@ def test_two_clusters_stay_inside_the_value_range() -> None:
         ({"x": np.array([])}, np.array([], dtype=int), 10, "no rows"),
         ({"x": np.ones(3), "y": np.ones(2)}, np.arange(3), 10, "same length"),
         ({"x": np.ones(3)}, np.arange(2), 10, "one cluster code"),
+        ({"x": np.ones(3)}, np.arange(4), 10, "one cluster code"),
         ({"x": np.array([1.0, np.nan])}, np.arange(2), 10, "finite"),
         ({"x": np.ones(3)}, np.arange(3), 0, "draws"),
     ],
@@ -126,3 +127,29 @@ def test_lower_at_most_upper_and_deterministic(
     assert a == b
     assert min(x) - 1e-9 <= a.lower
     assert a.upper <= max(x) + 1e-9
+
+
+def test_default_draws_is_one_thousand() -> None:
+    assert bootstrap.DRAWS == 1000
+    x = np.random.default_rng(4).random(60)
+    c = np.arange(60) // 3
+    assert bootstrap.bootstrap_means({"x": x}, c) == bootstrap.bootstrap_means(
+        {"x": x}, c, draws=1000
+    )
+    assert bootstrap.bootstrap_means({"x": x}, c) != bootstrap.bootstrap_means(
+        {"x": x}, c, draws=999
+    )
+
+
+def test_many_chunks_give_the_same_result_as_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    x = np.random.default_rng(5).random(60)
+    c = np.arange(60) // 3
+    one = bootstrap.bootstrap_means({"x": x}, c, draws=50)
+    monkeypatch.setattr(bootstrap, "CHUNK_CELLS", 3 * 20)
+    three = bootstrap.bootstrap_means({"x": x}, c, draws=50)
+    monkeypatch.setattr(bootstrap, "CHUNK_CELLS", 1)
+    each = bootstrap.bootstrap_means({"x": x}, c, draws=50)
+    assert three == one
+    assert each == one
