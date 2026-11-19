@@ -730,7 +730,8 @@ def test_row_count_boundary(tmp_path: Path) -> None:
         cache.check_meta(tmp_path, valid_meta(cache.MAX_ROWS + 1), HASHES, None)
 
 
-def test_key_cap_leaves_headroom_over_the_real_bridge_count() -> None:
+def test_key_cap_leaves_headroom_over_the_estimated_bridge_count() -> None:
+    assert cache.MAX_KEYS == 2_000_000
     assert cache.MAX_KEYS >= 2 * 890_000
     assert cache.MAX_KEYS <= 2_500_000
 

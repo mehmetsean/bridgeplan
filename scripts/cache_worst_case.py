@@ -54,12 +54,27 @@ def load(path: Path) -> None:
     print("peak_rss_bytes", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
 
 
-def main() -> None:
-    if sys.argv[1] == "craft":
-        craft(Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]))
-    else:
-        load(Path(sys.argv[2]))
+def usage() -> int:
+    print(
+        "Usage: cache_worst_case.py craft FILE ROWS KEYS | load FILE", file=sys.stderr
+    )
+    return 2
+
+
+def main(argv: list[str]) -> int:
+    args = argv[1:]
+    if len(args) == 4 and args[0] == "craft":
+        try:
+            rows, keys = int(args[2]), int(args[3])
+        except ValueError:
+            return usage()
+        craft(Path(args[1]), rows, keys)
+        return 0
+    if len(args) == 2 and args[0] == "load":
+        load(Path(args[1]))
+        return 0
+    return usage()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv))
