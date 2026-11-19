@@ -141,6 +141,8 @@ def auc(score: FloatArray, y: BoolArray | IntArray) -> float:
 def top_share_capture(
     score: FloatArray, y: BoolArray | IntArray, top: float = 0.1
 ) -> float:
+    """Share of positives in the top fraction by score. Ties at the cutoff
+    count in proportion, the expected value under a random tie break."""
     check_binary(score, y, prob=False)
     if not 0 < top <= 1:
         raise ValueError("top must be above 0 and at most 1")
@@ -148,5 +150,30 @@ def top_share_capture(
     if not pos.any():
         raise ValueError("no positive outcomes")
     k = max(1, int(np.ceil(top * len(y) - 1e-9)))
-    order = np.argsort(-score, kind="stable")[:k]
-    return float(pos[order].sum() / pos.sum())
+    cut = np.sort(score)[::-1][k - 1]
+    above = score > cut
+    tied = score == cut
+    slots = k - int(above.sum())
+    found = pos[above].sum() + pos[tied].sum() * slots / int(tied.sum())
+    return float(found / pos.sum())
+
+
+ROW_METRICS = ("log_loss", "rps", "brier", "mae", "accuracy", "within_one")
+
+
+def row_values(p: FloatArray, y: IntArray) -> dict[str, FloatArray]:
+    """Per-row terms whose means are the scores of the same name."""
+    check_multi(p, y)
+    k = p.shape[1]
+    if k < 2:
+        raise ValueError("row values need at least 2 classes")
+    diff = np.cumsum(p - onehot(p, y), axis=1)[:, : k - 1]
+    best = p.argmax(axis=1)
+    return {
+        "log_loss": -np.log(np.maximum(hit(p, y), LOG_FLOOR)),
+        "rps": (diff**2).sum(axis=1) / (k - 1),
+        "brier": ((p - onehot(p, y)) ** 2).sum(axis=1),
+        "mae": np.abs(p @ np.arange(k) - y),
+        "accuracy": (best == y).astype(np.float64),
+        "within_one": (np.abs(best - y) <= 1).astype(np.float64),
+    }
