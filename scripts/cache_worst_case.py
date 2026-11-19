@@ -56,7 +56,9 @@ def load(path: Path) -> None:
 
 def usage() -> int:
     print(
-        "Usage: cache_worst_case.py craft FILE ROWS KEYS | load FILE", file=sys.stderr
+        "Usage: python scripts/cache_worst_case.py craft FILE ROWS KEYS "
+        "(FILE must not exist) | load FILE",
+        file=sys.stderr,
     )
     return 2
 

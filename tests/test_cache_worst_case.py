@@ -61,6 +61,7 @@ def test_load_refuses_a_file_over_the_key_cap(
         ["bogus", "f"],
         ["load"],
         ["craft", "f", "1"],
+        ["craft", "f", "1", "1", "extra"],
         ["craft", "f", "1", "x"],
         ["craft", "f", "x", "1"],
         ["load", "f", "extra"],
