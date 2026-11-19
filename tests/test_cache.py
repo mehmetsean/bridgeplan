@@ -643,13 +643,18 @@ def test_meta_without_sha256_is_refused(tmp_path: Path) -> None:
     expect_refused(path, "other input files")
 
 
-def set_at(name: str, value: Any) -> Any:
+def set_at(name: str, value: Any, index: int | None = None) -> Any:
     def change(d: dict[str, Any]) -> None:
         column = d[name].copy()
-        column[len(column) // 2] = value
+        column[len(column) // 2 if index is None else index] = value
         d[name] = column
 
     return change
+
+
+def early_file_year(d: dict[str, Any]) -> None:
+    set_at("file_year", 1999)(d)
+    set_at("year", 1999)(d)
 
 
 def set_year_offset(name: str, offset: int) -> Any:
@@ -676,10 +681,10 @@ def bridge_equals_key_count(d: dict[str, Any]) -> None:
 
 OFF_BY_ONE = {
     "culvert -1": set_at("culvert", -1),
-    "file_year before first": set_at("file_year", 1999),
+    "file_year before first": early_file_year,
     "year after file_year": set_year_offset("year", 1),
     "year 100 before file_year": set_year_offset("year", -100),
-    "bridge -1": set_at("bridge", -1),
+    "bridge -1": set_at("bridge", -1, 0),
     "bridge down by one": drop_bridge_by_one,
     "bridge equals key count": bridge_equals_key_count,
 }

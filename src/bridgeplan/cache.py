@@ -37,7 +37,6 @@ READ_ERRORS = (
     OSError,
     ValueError,
     EOFError,
-    RecursionError,
     MemoryError,
     tokenize.TokenError,
     RuntimeError,
