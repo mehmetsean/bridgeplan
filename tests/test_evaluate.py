@@ -1,0 +1,175 @@
+import ast
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from bridgeplan import evaluate
+from bridgeplan.cohorts import fit_cohorts
+from bridgeplan.markov import fit_chain, fit_empirical, fit_persistence
+from bridgeplan.types import Transitions
+from eval_helpers import make_years
+from markov_helpers import make_tr
+
+SRC = Path(__file__).resolve().parent.parent / "src" / "bridgeplan"
+KAPPAS = (0.0, 50.0)
+
+
+def rows_with(end_years: list[int]) -> Transitions:
+    m = len(end_years)
+    return replace(make_tr([5] * m, [5] * m, [1] * m), end_year=np.array(end_years))
+
+
+def test_take_filters_every_array() -> None:
+    tr = make_years(50)
+    sub = evaluate.take(tr, tr.end_year > 2015)
+    assert len(sub) == int((tr.end_year > 2015).sum())
+    assert len(sub.state) == len(sub) == len(sub.deck_area)
+    assert sub.rule == tr.rule
+
+
+def test_split_windows() -> None:
+    tr = make_years()
+    s = evaluate.split_origin(tr, 2016)
+    assert s.train.end_year.max() <= 2016
+    assert s.inner.end_year.max() <= 2014
+    assert set(s.valid.end_year.tolist()) == {2015, 2016}
+    assert set(s.test.end_year.tolist()) == {2017, 2018, 2019}
+    assert len(s.train) == int((tr.end_year <= 2016).sum())
+
+
+@pytest.mark.parametrize(
+    ("part", "year", "text"),
+    [
+        ("train", 2017, "train"),
+        ("inner", 2015, "inner fit"),
+        ("valid", 2017, "tuning"),
+        ("valid", 2014, "tuning"),
+        ("test", 2016, "test"),
+        ("test", 2020, "test"),
+    ],
+)
+def test_time_guard_raises(part: str, year: int, text: str) -> None:
+    good = evaluate.split_origin(make_years(), 2016)
+    changes: dict[str, Any] = {part: rows_with([year])}
+    bad = replace(good, **changes)
+    with pytest.raises(evaluate.TimeGuardError, match=text):
+        evaluate.time_guard(bad)
+
+
+def test_time_guard_passes_on_clean_split() -> None:
+    evaluate.time_guard(evaluate.split_origin(make_years(), 2019))
+
+
+def rewrite_after(tr: Transitions, origin: int, seed: int) -> Transitions:
+    rng = np.random.default_rng(seed)
+    late = tr.end_year > origin
+    end = np.where(late, rng.integers(0, 10, len(tr)), tr.end_rating)
+    work = np.where(late, rng.random(len(tr)) < 0.5, tr.work)
+    return replace(tr, end_rating=end, work=work)
+
+
+@pytest.mark.parametrize("origin", [2016, 2019])
+def test_rewriting_after_origin_changes_no_training_output(origin: int) -> None:
+    tr = make_years()
+    other = rewrite_after(tr, origin, 1)
+    a = evaluate.split_origin(tr, origin)
+    b = evaluate.split_origin(other, origin)
+    assert not np.array_equal(a.test.end_rating, b.test.end_rating)
+    for x, y in ((a.train, b.train), (a.inner, b.inner), (a.valid, b.valid)):
+        assert np.array_equal(x.end_rating, y.end_rating)
+    ka, ma = evaluate.fit_models(a, KAPPAS)
+    kb, mb = evaluate.fit_models(b, KAPPAS)
+    assert ka == kb
+    gap = evaluate.item91_gap(a.test)
+    for name in evaluate.MODEL_NAMES:
+        pa = ma[name].predict_proba(a.test, gap)
+        pb = mb[name].predict_proba(b.test, gap)
+        assert np.array_equal(pa, pb)
+
+
+def test_item91_gap_mapping() -> None:
+    tr = replace(
+        make_tr([5] * 6, [5] * 6, [1] * 6),
+        frequency=np.array([0, 5, 6, 24, 53, 54]),
+    )
+    assert evaluate.item91_gap(tr).tolist() == [0, 0, 1, 2, 4, 0]
+
+
+def test_evaluate_origin_counts_and_shapes() -> None:
+    tr = make_years()
+    res = evaluate.evaluate_origin(tr, 2016, KAPPAS)
+    test = evaluate.split_origin(tr, 2016).test
+    assert (res.first_year, res.last_year) == (2017, 2019)
+    assert res.n_test + res.n_item91_dropped == len(test)
+    assert res.n_item91_dropped == int((test.frequency == 0).sum())
+    assert res.n_work == int((test.work & (test.frequency > 0)).sum())
+    assert res.work_share == pytest.approx(res.n_work / res.n_test)
+    assert res.n_gap_differs == 0
+    assert res.kappa in KAPPAS
+    assert [m.name for m in res.models] == list(evaluate.MODEL_NAMES)
+    for m in res.models:
+        assert m.main.n == res.n_test - res.n_work
+        assert m.with_work.n == res.n_test
+        assert sum(s.n for s in m.by_gap.values()) == m.main.n
+        assert sum(s.n for s in m.by_rating.values()) == m.main.n
+
+
+def test_scores_match_direct_model_calls() -> None:
+    tr = make_years()
+    res = evaluate.evaluate_origin(tr, 2016, KAPPAS)
+    s = evaluate.split_origin(tr, 2016)
+    gap = evaluate.item91_gap(s.test)
+    keep = (gap > 0) & ~s.test.work
+    direct = fit_persistence(s.train).predict_proba(s.test, gap)[keep]
+    want = evaluate.score_rows(direct, s.test.end_rating[keep])
+    assert res.models[0].main == want
+    pooled = fit_chain(s.train)
+    p = pooled.predict_proba(s.test, gap)[keep]
+    assert res.models[2].main.accuracy == pytest.approx(
+        float((p.argmax(axis=1) == s.test.end_rating[keep]).mean())
+    )
+    assert fit_empirical(s.train) is not None
+    assert fit_cohorts(s.train, kappa=res.kappa) is not None
+
+
+def test_realized_gap_row_differs_when_gaps_differ() -> None:
+    tr = make_years()
+    longer = replace(tr, frequency=np.where(tr.frequency > 0, 24, 0))
+    res = evaluate.evaluate_origin(longer, 2016, KAPPAS)
+    assert res.n_gap_differs > 0
+    pers = res.models[0]
+    assert pers.main != pers.realized_gap
+    assert set(pers.by_gap) == {2}
+
+
+def test_evaluate_all_uses_three_origins() -> None:
+    out = evaluate.evaluate_all(make_years(), kappas=KAPPAS)
+    assert [w.origin for w in out] == [2016, 2019, 2022]
+
+
+def test_no_test_rows_is_an_error() -> None:
+    tr = make_years(last=2016)
+    with pytest.raises(ValueError, match="no test rows"):
+        evaluate.evaluate_origin(tr, 2016, KAPPAS)
+
+
+def imports_of(path: Path) -> set[str]:
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            found.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            found.add(node.module or "")
+            found.update(f"{node.module}.{a.name}" for a in node.names)
+    return found
+
+
+def test_only_evaluate_reads_metrics_and_nobody_imports_evaluate() -> None:
+    for path in SRC.glob("*.py"):
+        if path.stem == "evaluate":
+            continue
+        for imported in imports_of(path):
+            assert "evaluate" not in imported.split("."), (path.name, imported)
