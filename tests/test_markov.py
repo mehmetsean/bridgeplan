@@ -298,9 +298,24 @@ def test_iterations_match_steps_taken() -> None:
     for _ in range(len(trace) - 1):
         again = em_step(counts, again, 0.1)
     assert np.array_equal(again, p)
-    start = [5] * 3 + [4] * 2
-    model = fit_chain(make_tr(start, [5, 4, 5, 3, 4], [2] * 5))
-    assert model.iterations >= 1
+    tr2 = make_tr([5] * 3 + [4] * 2, [5, 4, 5, 3, 4], [2] * 5)
+    model = fit_chain(tr2)
+    counts2 = count_matrices(tr2, fit_rows(tr2))
+    runs = [em_run(counts2, q) for q in start_points(counts2, 0.1, 0)]
+    best = max(runs, key=lambda run: run[1][-1])
+    assert model.iterations == len(best[1]) - 1
+    assert model.iterations > 1
+
+
+def test_empirical_clips_gaps() -> None:
+    tr = make_tr([5, 5, 5, 5], [5, 4, 5, 6], [1, 4, 4, 4])
+    model = fit_empirical(tr)
+    probs = model.predict_proba(make_tr([5, 5, 5], [0, 0, 0], [4, 9, 0]), gaps(4, 9, 0))
+    assert np.allclose(probs[0], probs[1])
+    assert not np.allclose(probs[0], probs[2])
+    assert probs[0, 4] == pytest.approx(1.1 / 4.0, abs=1e-5)
+    assert probs[0, 0] == pytest.approx(0.1 / 4.0, abs=1e-5)
+    assert probs[2, 5] == pytest.approx(1.1 / 2.0, abs=1e-5)
 
 
 def test_stop_rule_is_relative() -> None:
