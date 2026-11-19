@@ -11,6 +11,7 @@ from bridgeplan.types import (
     IntArray,
     MarkovModel,
     Transitions,
+    check_ratings,
     floor_rows,
 )
 
@@ -27,7 +28,14 @@ def fit_rows(tr: Transitions) -> BoolArray:
     return keep
 
 
+def check_alpha(alpha: float) -> None:
+    if not alpha > 0:
+        raise ValueError(f"alpha must be above 0, got {alpha}")
+
+
 def count_matrices(tr: Transitions, keep: BoolArray) -> FloatArray:
+    check_ratings(tr.start_rating[keep])
+    check_ratings(tr.end_rating[keep])
     counts = np.zeros((MAX_GAP_YEARS, N_STATES, N_STATES))
     np.add.at(counts, (tr.gap[keep] - 1, tr.start_rating[keep], tr.end_rating[keep]), 1)
     return counts
@@ -39,6 +47,7 @@ class Persistence:
     down_share: float
 
     def predict_proba(self, tr: Transitions, gap: IntArray) -> FloatArray:
+        check_ratings(tr.start_rating)
         e = self.change[np.clip(gap, 1, MAX_GAP_YEARS) - 1]
         start = tr.start_rating
         down = np.where(
@@ -74,6 +83,7 @@ class Empirical:
     probs: FloatArray
 
     def predict_proba(self, tr: Transitions, gap: IntArray) -> FloatArray:
+        check_ratings(tr.start_rating)
         out: FloatArray = self.probs[
             np.clip(gap, 1, MAX_GAP_YEARS) - 1, tr.start_rating
         ]
@@ -81,6 +91,7 @@ class Empirical:
 
 
 def fit_empirical(tr: Transitions, alpha: float = 0.1) -> Forecaster:
+    check_alpha(alpha)
     counts = count_matrices(tr, fit_rows(tr)) + alpha
     return Empirical(counts / counts.sum(axis=2, keepdims=True))
 
@@ -114,6 +125,7 @@ def objective(counts: FloatArray, p: FloatArray, alpha: float) -> tuple[float, f
 
 
 def em_step(counts: FloatArray, p: FloatArray, alpha: float) -> FloatArray:
+    check_alpha(alpha)
     powers = powers_of(p)
     total = np.zeros((N_STATES, N_STATES))
     for g in range(1, MAX_GAP_YEARS + 1):
@@ -138,6 +150,7 @@ def em_run(
     tol: float = TOL,
     max_steps: int = MAX_STEPS,
 ) -> tuple[FloatArray, list[float], bool]:
+    check_alpha(alpha)
     p = p0
     trace = [objective(counts, p, alpha)[1]]
     converged = False
@@ -172,6 +185,7 @@ def start_points(counts: FloatArray, alpha: float, seed: int) -> list[FloatArray
 
 
 def fit_chain(tr: Transitions, alpha: float = 0.1, seed: int = 0) -> MarkovModel:
+    check_alpha(alpha)
     keep = fit_rows(tr)
     n_left_zero = int((tr.leaves_zero & keep).sum())
     keep = keep & ~tr.leaves_zero

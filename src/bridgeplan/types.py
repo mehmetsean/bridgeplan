@@ -175,6 +175,11 @@ def floor_rows(x: FloatArray, floor: float = PROB_FLOOR) -> FloatArray:
     return out
 
 
+def check_ratings(x: IntArray) -> None:
+    if len(x) and (x.min() < 0 or x.max() >= N_STATES):
+        raise ValueError(f"ratings must be 0 to {N_STATES - 1}")
+
+
 @dataclass(frozen=True)
 class MarkovModel:
     matrix: FloatArray
@@ -188,9 +193,11 @@ class MarkovModel:
     n_zero_prob: int
 
     def predict_proba(self, tr: Transitions, gap: IntArray) -> FloatArray:
+        check_ratings(tr.start_rating)
         out = np.zeros((len(gap), N_STATES))
-        for g in np.unique(gap):
-            rows = gap == g
+        clipped = np.clip(gap, 1, MAX_GAP_YEARS)
+        for g in np.unique(clipped):
+            rows = clipped == g
             power = np.linalg.matrix_power(self.matrix, int(g))
             out[rows] = power[tr.start_rating[rows]]
         return floor_rows(out)

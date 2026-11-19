@@ -15,7 +15,7 @@ from bridgeplan.markov import (
     fit_rows,
     start_points,
 )
-from bridgeplan.types import FloatArray, MarkovModel
+from bridgeplan.types import FloatArray, Transitions
 from markov_helpers import make_tr
 
 row = st.tuples(
@@ -26,7 +26,7 @@ row = st.tuples(
 rows = st.lists(row, min_size=0, max_size=40)
 
 
-def build(data: list[tuple[int, int, int]]):  # type: ignore[no-untyped-def]
+def build(data: list[tuple[int, int, int]]) -> Transitions:
     return make_tr([r[0] for r in data], [r[1] for r in data], [r[2] for r in data])
 
 
@@ -74,13 +74,9 @@ def test_forecast_rows_sum_to_one(data: list[tuple[int, int, int]]) -> None:
 def test_poor_mass_never_falls_without_upward_moves(raw: list[list[float]]) -> None:
     p: FloatArray = np.tril(np.array(raw))
     p = p / p.sum(axis=1, keepdims=True)
-    model = MarkovModel(p, 0.0, 0.0, 0, True, 0.0, 0, 0, 0)
-    ratings = list(range(10))
-    tr = make_tr(ratings, ratings, [1] * 10)
     previous = np.zeros(10)
-    for g in range(1, 8):
-        out = model.predict_proba(tr, np.full(10, g, dtype=np.int64))
-        poor = out[:, :5].sum(axis=1)
+    for g in range(1, 12):
+        poor = np.linalg.matrix_power(p, g)[:, :5].sum(axis=1)
         assert (poor >= previous - 1e-9).all()
         previous = poor
 
