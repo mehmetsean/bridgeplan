@@ -24,7 +24,6 @@ ADR 5 chose a yearly chain fitted by EM across gaps. This record covers the firs
 - Starts: smoothed 1-year rows where 1-year data exists, else 0.95 stay and 0.05 down; uniform over allowed moves; a seeded random start. The 0.95/0.05 start gets 1e-6 on the other allowed cells, so the objective is finite at step 0. The largest cell difference between the three final matrices is reported (`start_diff`).
 - `MarkovModel` is a frozen dataclass in `types.py` and has its own `predict_proba`, using matrix powers of the yearly matrix.
 - The model code uses only numpy and the standard library.
-
 - Inputs: alpha must be above 0 and ratings must be 0 to 9, otherwise ValueError. Gaps above 4 or below 1 are clipped to 1..4 when forecasting.
 
 ## Complexity
