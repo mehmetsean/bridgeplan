@@ -598,3 +598,47 @@ def test_invalid_duplicate_in_same_file_is_not_a_later_version() -> None:
     latest, counts = read(2020, texts)
     assert len(latest) == 1
     assert counts[2020]["later_version_dropped"] == 0
+
+
+def test_transition_action_flags_and_deck_area() -> None:
+    pn = make_pair({}, {"year_built": "2020"}, "7", "9")
+    tr = panel.transitions(pn)
+    assert (tr.new_built.tolist(), tr.new_reconstructed.tolist()) == ([True], [False])
+    assert tr.deck_area.tolist() == pytest.approx([19.8 * 9.8])
+    assert (tr.nhs.tolist(), tr.state.tolist()) == ([1], [b"011"])
+    pn = make_pair({}, {"reconstructed": "2020"}, "6", "8")
+    tr = panel.transitions(pn)
+    assert (tr.new_built.tolist(), tr.new_reconstructed.tolist()) == ([False], [True])
+
+
+def test_transition_culvert_deck_area_uses_approach_width() -> None:
+    first = {"culvert": "5", "deck_width": "0000", "approach_width": "0085"}
+    tr = panel.transitions(make_pair(first, {}, "5", "5"))
+    assert tr.deck_area.tolist() == pytest.approx([19.8 * 8.5])
+
+
+def test_non_culvert_with_zero_deck_width_has_zero_area() -> None:
+    first = {"deck_width": "0000", "approach_width": "0085"}
+    tr = panel.transitions(make_pair(first, {}, "5", "5"))
+    assert tr.deck_area.tolist() == [0.0]
+
+
+def test_culvert_with_deck_width_uses_deck_width() -> None:
+    first = {"culvert": "5", "deck_width": "0098", "approach_width": "0085"}
+    tr = panel.transitions(make_pair(first, {}, "5", "5"))
+    assert tr.deck_area.tolist() == pytest.approx([19.8 * 9.8])
+
+
+def test_culvert_with_zero_deck_width_uses_approach_width() -> None:
+    first = {"culvert": "5", "deck_width": "0000", "approach_width": "0085"}
+    tr = panel.transitions(make_pair(first, {}, "5", "5"))
+    assert tr.deck_area.tolist() == pytest.approx([19.8 * 8.5])
+
+
+def test_action_flags_when_items_go_down() -> None:
+    pn = make_pair({"year_built": "2020"}, {"year_built": "2010"}, "7", "7")
+    tr = panel.transitions(pn)
+    assert (tr.new_built.tolist(), tr.new_reconstructed.tolist()) == ([True], [False])
+    pn = make_pair({"reconstructed": "2020"}, {"reconstructed": "2010"}, "7", "7")
+    tr = panel.transitions(pn)
+    assert (tr.new_built.tolist(), tr.new_reconstructed.tolist()) == ([False], [True])

@@ -4,7 +4,7 @@ Status: Proposed
 
 ## Context
 
-ADR 14 fitted one pooled yearly chain. The spec asks for one chain per cohort, with the pooled chain as a prior, and for a probability of poor condition (PoF) that the plan can use. This record covers those parts. Empirical action effects are not in this PR (see below).
+ADR 14 fitted one pooled yearly chain. The spec asks for one chain per cohort, with the pooled chain as a prior, and for a probability of poor condition (PoF) that the plan can use. This record covers those parts. Empirical action effects came in ADR 16.
 
 ## Options
 

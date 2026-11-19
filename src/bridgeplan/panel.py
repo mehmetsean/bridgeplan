@@ -20,6 +20,7 @@ from bridgeplan.types import (
     STATE_TYPE,
     STRUCTURE_TYPE,
     Counts,
+    FloatArray,
     IntArray,
     Panel,
     SmallArray,
@@ -331,6 +332,19 @@ def wide(column: SmallArray) -> IntArray:
     return column.astype(np.int64)
 
 
+def deck_area(
+    length: SmallArray,
+    deck_width: SmallArray,
+    approach: SmallArray,
+    culvert: SmallArray,
+) -> FloatArray:
+    """Square meters from Items 49 and 52, or 32 for a culvert with 52 at 0."""
+    use_approach = (culvert != 0) & (deck_width == 0)
+    width = np.where(use_approach, approach, deck_width)
+    out: FloatArray = length.astype(np.float64) / 10 * (width.astype(np.float64) / 10)
+    return out
+
+
 def transitions(panel: Panel, rule: str = "main") -> Transitions:
     if rule not in WORK_RULES:
         raise ValueError(
@@ -357,6 +371,8 @@ def transitions(panel: Panel, rule: str = "main") -> Transitions:
         work = items | (rise >= 1)
     else:
         work = items
+    built = panel.year_built[end] != panel.year_built[start]
+    rebuilt = panel.reconstructed[end] != panel.reconstructed[start]
     out = Transitions(
         rule=rule,
         bridge=wide(panel.bridge[start]),
@@ -370,6 +386,16 @@ def transitions(panel: Panel, rule: str = "main") -> Transitions:
         year_built=wide(panel.year_built[start]),
         frequency=wide(panel.frequency[start]),
         work=work,
+        new_built=built,
+        new_reconstructed=rebuilt,
+        deck_area=deck_area(
+            panel.length[start],
+            panel.deck_width[start],
+            panel.approach_width[start],
+            panel.culvert[start],
+        ),
+        nhs=wide(panel.nhs[start]),
+        state=panel.key_state[panel.bridge[start]],
         counts=Counts({}),
     )
     tally(counts, "from_zero_leaving", out.end_year[out.leaves_zero])

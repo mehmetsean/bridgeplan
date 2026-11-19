@@ -56,3 +56,15 @@ def test_transition_is_frozen() -> None:
 
 def test_bridge_key_hashable() -> None:
     assert len({BridgeKey("01", "A1"), BridgeKey("01", "A1")}) == 1
+
+
+def test_table_of_carries_plan_fields() -> None:
+    from bridgeplan.types import table_of
+    from markov_helpers import make_tr
+
+    tr = make_tr([5, 6], [5, 6], [1, 1])
+    table = table_of(tr)
+    assert table.deck_area is not None
+    assert table.nhs is not None
+    assert table.state is not None
+    assert len(table.deck_area) == len(table.nhs) == len(table.state) == 2
