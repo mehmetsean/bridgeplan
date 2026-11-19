@@ -140,7 +140,8 @@ def em_step(counts: FloatArray, p: FloatArray, alpha: float) -> FloatArray:
         total += p * inner
     allowed = allowed_cells()
     total = np.where(allowed, total + alpha, 0.0)
-    return total / total.sum(axis=1, keepdims=True)
+    result: FloatArray = total / total.sum(axis=1, keepdims=True)
+    return result
 
 
 def em_run(
