@@ -32,7 +32,9 @@ def with_flags(
     )
 
 
-def many(n_replace: int, n_rehab: int, r_replace: int = 8, r_rehab: int = 6) -> Transitions:
+def many(
+    n_replace: int, n_rehab: int, r_replace: int = 8, r_rehab: int = 6
+) -> Transitions:
     end = [r_replace] * n_replace + [r_rehab] * n_rehab + [5]
     built = [True] * n_replace + [False] * (n_rehab + 1)
     rebuilt = [False] * n_replace + [True] * n_rehab + [False]
@@ -128,8 +130,25 @@ def test_properties(
     used = [r for r in rows if r[3] <= last]
     assert got.replace.n_cases == sum(r[1] for r in used)
     assert got.rehab.n_cases == sum(r[2] and not r[1] for r in used)
-    for effect, n in ((got.replace, got.replace.n_cases), (got.rehab, got.rehab.n_cases)):
+    for effect, n in (
+        (got.replace, got.replace.n_cases),
+        (got.rehab, got.rehab.n_cases),
+    ):
         assert effect.probs.shape == (10,)
         assert effect.probs.sum() == pytest.approx(1.0)
         assert (effect.probs >= 0).all()
         assert effect.fallback == (n < min_cases)
+
+
+def test_regression_from_panel_rows() -> None:
+    from bridgeplan import panel
+    from test_panel import make_pair
+
+    tr = panel.transitions(make_pair({}, {"year_built": "2020"}, "3", "9"))
+    got = action_effects(tr, min_cases=1)
+    assert got.replace.probs[9] == 1.0
+    assert got.rehab.fallback
+    tr = panel.transitions(make_pair({}, {"reconstructed": "2020"}, "4", "7"))
+    got = action_effects(tr, min_cases=1)
+    assert got.rehab.probs[7] == 1.0
+    assert got.rehab.n_cases == 1
