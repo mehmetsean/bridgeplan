@@ -78,7 +78,6 @@ def time_guard(split: Split) -> None:
 
 
 def item91_gap(tr: Transitions) -> IntArray:
-    """Years from Item 91 months: under 6 is 1, over 53 is 4, 0 or less is 0."""
     out = np.zeros(len(tr), dtype=np.int64)
     for i, months in enumerate(tr.frequency.tolist()):
         if months <= 0:

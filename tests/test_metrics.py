@@ -183,6 +183,17 @@ def test_top_share_ceil_and_epsilon() -> None:
     assert metrics.top_share_capture(score, y, 0.1) == 0.0
 
 
+def test_top_share_epsilon_at_0_28() -> None:
+    assert 0.28 * 25 > 7
+    score = np.arange(25, 0, -1, dtype=float)
+    y = np.zeros(25, dtype=int)
+    y[7] = 1
+    assert metrics.top_share_capture(score, y, 0.28) == 0.0
+    y = np.zeros(25, dtype=int)
+    y[6] = 1
+    assert metrics.top_share_capture(score, y, 0.28) == 1.0
+
+
 def test_rejects_non_finite_and_bad_probabilities() -> None:
     y = np.array([0])
     with pytest.raises(ValueError, match="finite"):

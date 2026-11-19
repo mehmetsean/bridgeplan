@@ -17,7 +17,6 @@ SUM_TOL = 1e-6
 
 
 def check_multi(p: FloatArray, y: IntArray) -> None:
-    """Reject bad input: p is (n, k), finite, in [0, 1], rows sum to 1."""
     if p.ndim != 2 or y.ndim != 1 or len(p) != len(y):
         raise ValueError("p must be (n, k) and y must have n values")
     if len(y) == 0:
@@ -33,7 +32,6 @@ def check_multi(p: FloatArray, y: IntArray) -> None:
 
 
 def check_binary(p: FloatArray, y: BoolArray | IntArray, prob: bool = True) -> None:
-    """Reject bad input: 1-d, finite, and in [0, 1] when prob is true."""
     if p.ndim != 1 or y.ndim != 1 or len(p) != len(y):
         raise ValueError("p and y must be 1-d with the same length")
     if len(y) == 0:

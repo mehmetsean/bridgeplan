@@ -155,6 +155,20 @@ def test_clamped_gaps_are_counted_and_scored() -> None:
     assert set(res.models[0].by_gap) == {1}
 
 
+def test_gap_only_in_work_rows_is_absent_from_by_gap() -> None:
+    tr = make_years()
+    test_rows = (tr.end_year > 2016) & (tr.end_year <= 2019)
+    freq = np.where(tr.frequency > 0, 12, 0)
+    freq = np.where(test_rows & (tr.gap == 4), 48, freq)
+    work = np.where(test_rows & (tr.gap == 4), True, tr.work & (tr.gap != 4))
+    odd = replace(tr, frequency=freq, work=work)
+    res = evaluate.evaluate_origin(odd, 2016, KAPPAS)
+    assert (test_rows & (freq == 48) & work).any()
+    for m in res.models:
+        assert 4 not in m.by_gap
+        assert 1 in m.by_gap
+
+
 def test_all_work_flagged_means_no_test_rows() -> None:
     tr = make_years()
     flagged = replace(tr, work=np.ones(len(tr), dtype=np.bool_))
@@ -179,6 +193,20 @@ def test_realized_gap_row_differs_when_gaps_differ() -> None:
     assert pers.main != pers.realized_gap
     assert set(pers.by_gap) == {2}
     assert pers.by_gap[2].n == pers.main.n
+    s = evaluate.split_origin(longer, 2016)
+    gap = evaluate.item91_gap(s.test)
+    main = (gap > 0) & ~s.test.work
+    model = fit_persistence(s.train)
+    p = model.predict_proba(s.test, gap)
+    p_real = model.predict_proba(s.test, s.test.gap)
+    y = s.test.end_rating
+    want = evaluate.score_rows(p[main], y[main])
+    assert pers.by_gap[2] == want
+    assert want != evaluate.score_rows(p_real[main], y[main])
+    for r, got in pers.by_rating.items():
+        rows = main & (s.test.start_rating == r)
+        assert got == evaluate.score_rows(p[rows], y[rows])
+        assert got != evaluate.score_rows(p_real[rows], y[rows])
 
 
 def test_evaluate_all_uses_three_origins() -> None:
@@ -203,7 +231,7 @@ def imports_of(path: Path) -> set[str]:
     return found
 
 
-def test_only_evaluate_reads_metrics_and_nobody_imports_evaluate() -> None:
+def test_nobody_imports_evaluate() -> None:
     for path in SRC.glob("*.py"):
         if path.stem == "evaluate":
             continue
