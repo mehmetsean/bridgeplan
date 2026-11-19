@@ -59,9 +59,8 @@ def test_bridge_key_hashable() -> None:
 
 
 def test_table_of_carries_plan_fields() -> None:
-    from markov_helpers import make_tr
-
     from bridgeplan.types import table_of
+    from markov_helpers import make_tr
 
     tr = make_tr([5, 6], [5, 6], [1, 1])
     table = table_of(tr)
