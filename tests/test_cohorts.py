@@ -3,7 +3,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from bridgeplan.cohorts import fit_cohorts, tune_kappa
+from bridgeplan.cohorts import fit_cohorts, mean_log_loss, tune_kappa
 from bridgeplan.markov import fit_chain
 from bridgeplan.types import (
     BridgeTable,
@@ -14,6 +14,7 @@ from bridgeplan.types import (
     table_of,
 )
 from markov_helpers import make_cohort_tr, make_tr
+from test_risk import down_matrix
 
 SPEC = CohortSpec(min_transitions=5)
 
@@ -218,10 +219,96 @@ def subset_rows(tr: Transitions, rows: slice) -> Transitions:
     )
 
 
+def stay_rows(n: int) -> Transitions:
+    return make_cohort_tr([0] * n, [0] * n, [1] * n, [1] * n)
+
+
 def test_tune_kappa_ties_go_to_the_smaller_kappa() -> None:
-    tr = make_cohort_tr([5, 5], [5, 4], [1, 1], [1, 1])
-    result = tune_kappa(tr, tr, SPEC, kappas=(5.0, 5.0))
-    assert result.best == 5.0
+    train = two_cohort_data()
+    valid = stay_rows(5)
+    first = tune_kappa(train, valid, SPEC, kappas=(0.0, 5.0))
+    second = tune_kappa(train, valid, SPEC, kappas=(5.0, 0.0))
+    assert first.scores[0][1] == first.scores[1][1]
+    assert first.best == 0.0
+    assert second.best == 0.0
+
+
+def two_material_data(seed: int, n: int) -> Transitions:
+    rng = np.random.default_rng(seed)
+    material = np.array([1, 3] * (n // 2))
+    drop = np.where(material == 1, 0.05, 0.5)
+    end = np.where(rng.random(n) < drop, 4, 5)
+    return make_cohort_tr([5] * n, end.tolist(), [1] * n, material.tolist())
+
+
+def test_tune_kappa_keeps_cohorts_apart_when_they_differ() -> None:
+    train = two_material_data(1, 600)
+    valid = two_material_data(2, 600)
+    result = tune_kappa(train, valid, SPEC, kappas=(0.0, 5.0, 20.0, 5000.0))
+    scores = dict(result.scores)
+    assert result.best <= 20.0
+    assert scores[0.0] < scores[5000.0]
+
+
+def test_mean_log_loss_by_hand() -> None:
+    p = down_matrix(0.2)
+    model = CohortModel(
+        spec=SPEC,
+        pooled=MarkovModel(p, 0.0, 0.0, 0, True, 0.0, 0, 0, 0),
+        matrices=np.stack([p] * 40),
+        models=(),
+        kappa=0.0,
+        small=(),
+    )
+    valid = make_cohort_tr([9, 9, 9, 9, 0], [9, 8, 9, 9, 3], [1, 1, 1, 5, 1], [1] * 5)
+    valid = replace(valid, work=np.array([False, False, True, False, False]))
+    want = -(np.log(0.8) + np.log(0.2)) / 2
+    assert mean_log_loss(model, valid) == pytest.approx(want, rel=1e-4)
+
+
+def test_pooled_chain_is_fitted_on_train_only() -> None:
+    train = two_cohort_data()
+    valid = two_material_data(5, 200)
+    big = 1e9
+    result = tune_kappa(train, valid, SPEC, kappas=(big,))
+    from_train = mean_log_loss(fit_cohorts(train, SPEC, big), valid)
+    assert dict(result.scores)[big] == from_train
+    both = fit_cohorts(
+        replace(
+            train,
+            bridge=np.arange(len(train) + len(valid)),
+            start_rating=np.concatenate([train.start_rating, valid.start_rating]),
+            end_rating=np.concatenate([train.end_rating, valid.end_rating]),
+            gap=np.concatenate([train.gap, valid.gap]),
+            start_year=np.concatenate([train.start_year, valid.start_year]),
+            end_year=np.concatenate([train.end_year, valid.end_year]),
+            culvert=np.concatenate([train.culvert, valid.culvert]),
+            material=np.concatenate([train.material, valid.material]),
+            year_built=np.concatenate([train.year_built, valid.year_built]),
+            frequency=np.concatenate([train.frequency, valid.frequency]),
+            work=np.concatenate([train.work, valid.work]),
+        ),
+        SPEC,
+        big,
+    )
+    assert mean_log_loss(both, valid) != from_train
+
+
+def test_cohort_with_exactly_the_threshold_is_not_small() -> None:
+    spec = CohortSpec(min_transitions=100)
+    exact = make_cohort_tr([5] * 100, [5] * 100, [1] * 100, [1] * 100)
+    one_short = make_cohort_tr([5] * 99, [5] * 99, [1] * 99, [1] * 99)
+    assert 0 not in fit_cohorts(exact, spec).small
+    assert 0 in fit_cohorts(one_short, spec).small
+
+
+def test_nan_and_infinite_kappa_are_refused() -> None:
+    tr = two_cohort_data()
+    for bad in (float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="kappa"):
+            fit_cohorts(tr, SPEC, kappa=bad)
+        with pytest.raises(ValueError, match="kappa"):
+            tune_kappa(tr, tr, SPEC, kappas=(0.0, bad))
 
 
 def test_tune_kappa_needs_validation_rows() -> None:
@@ -238,11 +325,3 @@ def test_tune_kappa_needs_a_grid() -> None:
     tr = two_cohort_data()
     with pytest.raises(ValueError, match="kappa"):
         tune_kappa(tr, tr, SPEC, kappas=())
-
-
-def test_nan_kappa_is_refused() -> None:
-    tr = two_cohort_data()
-    with pytest.raises(ValueError, match="kappa"):
-        fit_cohorts(tr, SPEC, kappa=float("nan"))
-    with pytest.raises(ValueError, match="kappa"):
-        tune_kappa(tr, tr, SPEC, kappas=(0.0, float("nan")))

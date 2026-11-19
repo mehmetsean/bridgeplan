@@ -156,3 +156,29 @@ def test_propagated_rows_sum_to_one() -> None:
     t = replace(table([9, 5], [1950, 2000]), culvert=np.array([0, 1]))
     steps = cohort_model(mats).propagate(t, 30)
     assert np.allclose(steps.sum(axis=2), 1)
+
+
+def test_start_year_skips_the_years_before_the_plan() -> None:
+    model = chain(down_matrix(0.5))
+    t = table([5], [2000], year=2019)
+    default = pof(model, t, 5)
+    later = pof(model, t, 3, start_year=2022)
+    assert np.allclose(later[0], default[0, 2:5])
+    same = pof(model, t, 3, start_year=2020)
+    assert np.allclose(same, default[:, :3])
+
+
+def test_start_year_works_per_bridge_for_cohorts() -> None:
+    mats = np.stack([down_matrix(0.1 + 0.01 * c) for c in range(40)])
+    model = cohort_model(mats)
+    t = replace(table([7, 7], [1990, 1990]), year=np.array([2019, 2021]))
+    out = pof(model, t, 4, start_year=2023)
+    default = pof(model, t, 7)
+    assert out.shape == (2, 4)
+    assert np.allclose(out[0], default[0, 3:7])
+    assert np.allclose(out[1], default[1, 1:5])
+
+
+def test_start_year_before_an_inspection_is_refused() -> None:
+    with pytest.raises(ValueError, match="start_year"):
+        pof(chain(down_matrix(0.3)), table([5], [2000], year=2020), 3, 2020)

@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -50,9 +51,10 @@ def fit_cohorts(
     pooled: MarkovModel | None = None,
 ) -> CohortModel:
     check_alpha(alpha)
-    if not kappa >= 0:
-        raise ValueError(f"kappa must be 0 or more, got {kappa}")
+    if not (math.isfinite(kappa) and kappa >= 0):
+        raise ValueError(f"kappa must be finite and 0 or more, got {kappa}")
     spec = spec or CohortSpec()
+    # a passed pooled chain keeps its own alpha and seed
     pooled = pooled or fit_chain(tr, alpha, seed)
     extra = kappa * pooled.matrix
     cohort = spec.cohort_of(table_of(tr))
