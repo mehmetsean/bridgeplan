@@ -135,6 +135,10 @@ def run_build(
     return YEAR_DROPPED if result.dropped else 0
 
 
+def num(value: float | None, spec: str) -> str:
+    return "n/a" if value is None else format(value, spec)
+
+
 def summary_lines(block: dict[str, Any]) -> list[str]:
     origin = str(max(block["settings"]["origins"]))
     base = block["baselines"]["windows"][origin]
@@ -162,7 +166,7 @@ def summary_lines(block: dict[str, Any]) -> list[str]:
         row = res["rows"]["all"]
         lines.append(
             f"multi-step origin {year}: n {row['n']}, poor {row['n_poor']},"
-            f" brier {row['brier']:.4f}"
+            f" brier {num(row['brier'], '.4f')}"
         )
     return lines
 
@@ -199,8 +203,14 @@ def run_evaluate(
             "sha256": {str(y): hashes[y] for y in sorted(zips)},
         }
         target.mkdir(parents=True, exist_ok=True)
+        cache.check_target(target / "results.json", zips.values())
         (target / "results.json").write_text(measured.dump(block), encoding="ascii")
-    except (fetch.FetchError, measured.MeasuredError, ValueError) as e:
+    except (
+        fetch.FetchError,
+        cache.CacheError,
+        measured.MeasuredError,
+        ValueError,
+    ) as e:
         print(f"bridgeplan evaluate: {e}", file=sys.stderr)
         return EVALUATE_ERROR
     except OSError as e:

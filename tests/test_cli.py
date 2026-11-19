@@ -1,11 +1,12 @@
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 import bridgeplan
-from bridgeplan import cache, cli, columnar, fetch, measured, nbi
+from bridgeplan import cache, cli, columnar, evaluate, fetch, measured, nbi
 from bridgeplan.markov import EmControl
 from nbi_fixtures import bridge_line, write_zip
 from panel_same import assert_same_panel
@@ -489,3 +490,63 @@ def test_main_passes_evaluate_arguments(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(cli, "run_evaluate", fake)
     assert cli.main(["evaluate", "raw", "--sample", "0.5", "--out", "o"]) == 0
     assert seen == [("raw", 0.5, "o")]
+
+
+def small_block(brier: float | None) -> dict[str, Any]:
+    ll = {"estimate": 0.1, "lower": 0.0, "upper": 0.2}
+    main = {"n": 5, "log_loss": 1.0, "rps": 0.1, "accuracy": 0.5}
+    models = {name: {"main": main} for name in evaluate.MODEL_NAMES}
+    counts = {"n_test": 5, "n_work": 1, "work_share": 0.2}
+    vs = {b: {"cohort": {"log_loss": ll}} for b in evaluate.BASELINES}
+    return {
+        "settings": {"origins": [2022]},
+        "baselines": {"windows": {"2022": {"models": models, "counts": counts}}},
+        "chain": {
+            "windows": {"2022": {"models": {}, "bootstrap": {"vs": vs}}},
+            "multistep": {
+                "2016": {"rows": {"all": {"n": 0, "n_poor": 0, "brier": brier}}}
+            },
+        },
+    }
+
+
+def test_summary_prints_na_for_an_empty_multistep_row() -> None:
+    lines = cli.summary_lines(small_block(None))
+    assert lines[-1] == "multi-step origin 2016: n 0, poor 0, brier n/a"
+
+
+def test_summary_prints_the_brier_score_when_present() -> None:
+    lines = cli.summary_lines(small_block(0.12345))
+    assert lines[-1].endswith("brier 0.1235")
+
+
+def test_evaluate_refuses_a_symlinked_results_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    use_examples(monkeypatch)
+    out = tmp_path / "e"
+    out.mkdir()
+    keep = tmp_path / "keep.txt"
+    keep.write_text("safe", encoding="ascii")
+    (out / "results.json").symlink_to(keep)
+    assert cli.run_evaluate(str(tmp_path), 0.0025, str(out), pins) == 1
+    assert "symbolic link" in capsys.readouterr().err
+    assert keep.read_text(encoding="ascii") == "safe"
+
+
+def test_evaluate_refuses_a_folder_as_the_results_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    use_examples(monkeypatch)
+    out = tmp_path / "e"
+    (out / "results.json").mkdir(parents=True)
+    assert cli.run_evaluate(str(tmp_path), 0.0025, str(out), pins) == 1
+    assert "not a regular file" in capsys.readouterr().err
