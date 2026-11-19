@@ -24,7 +24,8 @@ from bridgeplan.types import (
 
 FORMAT = 1
 MAX_FILE_BYTES = 200_000_000
-MAX_ROWS = 20_000_000
+MAX_ROWS = 12_000_000
+CHUNK = 1_000_000
 MAX_META_BYTES = 1_000_000
 HEADER_SLACK = 10_000
 REBUILD = "Run bridgeplan build again."
@@ -40,7 +41,6 @@ READ_ERRORS = (
     MemoryError,
     tokenize.TokenError,
     RuntimeError,
-    NotImplementedError,
     zlib.error,
     zipfile.BadZipFile,
 )
@@ -161,16 +161,21 @@ def read_array(
     elif version == (2, 0):
         shape, _, found = np.lib.format.read_array_header_2_0(f)
     else:
-        raise CacheError(f"{path} member {name} has an unknown array version.")
+        raise CacheError(
+            f"{path} member {name} has an unknown array version. {REBUILD}"
+        )
     if found != dtype:
         raise CacheError(f"{path} column {name} has type {found}. {REBUILD}")
     if len(shape) != 1 or shape[0] > cap:
         raise CacheError(f"{path} column {name} has shape {shape}. {REBUILD}")
-    want = shape[0] * dtype.itemsize
-    raw = f.read(want)
-    if len(raw) != want:
-        raise CacheError(f"{path} column {name} is cut short. {REBUILD}")
-    return np.frombuffer(raw, dtype=dtype).copy()
+    out = np.empty(shape[0], dtype=dtype)
+    view = memoryview(out.view(np.uint8))
+    for start in range(0, len(view), CHUNK):
+        part = f.read(min(CHUNK, len(view) - start))
+        if len(part) != min(CHUNK, len(view) - start):
+            raise CacheError(f"{path} column {name} is cut short. {REBUILD}")
+        view[start : start + len(part)] = part
+    return out
 
 
 def read_meta(path: Path, raw: Any) -> dict[str, Any]:
@@ -194,6 +199,8 @@ def check_meta(
     inputs: Mapping[int, str],
     sample: float | None,
 ) -> None:
+    if isinstance(meta["format"], bool) or not isinstance(meta["format"], int):
+        raise CacheError(f"{path} has a bad format value. {REBUILD}")
     if meta["format"] != FORMAT:
         raise CacheError(
             f"{path} is format {meta['format']}, this version reads format {FORMAT}."
@@ -232,11 +239,12 @@ def check_values(path: Path, data: dict[str, Any]) -> None:
     bad = bool((data["month"] < 1).any() or (data["month"] > 12).any())
     bad |= bool((data["rating"] < 0).any() or (data["rating"] > 9).any())
     bad |= bool((data["culvert"] < 0).any() or (data["culvert"] > 1).any())
-    file_year = data["file_year"].astype(np.int64)
-    year = data["year"].astype(np.int64)
+    file_year = data["file_year"]
+    year = data["year"]
     bad |= bool((file_year < fetch.FIRST_YEAR).any())
     bad |= bool((file_year > fetch.LAST_YEAR).any())
-    bad |= bool((year > file_year).any() or (year < file_year - 99).any())
+    bad |= bool((year > file_year).any())
+    bad |= bool((year < file_year - 99).any())
     if len(bridge):
         bad |= bool(bridge.min() < 0 or bridge.max() >= len(data["key_state"]))
         bad |= bool((bridge[1:] < bridge[:-1]).any())
@@ -252,6 +260,8 @@ def build_panel(path: Path, data: dict[str, Any], meta: dict[str, Any]) -> Panel
                 for y, c in meta["counts"].items()
             }
         )
+        if any(v < 0 for c in counts.by_year.values() for v in c.values()):
+            raise ValueError("negative count")
     except (AttributeError, TypeError, ValueError, OverflowError) as e:
         raise CacheError(f"{path} has bad counts: {e!r}. {REBUILD}") from e
     if not all(is_year(y) for y in counts.by_year):

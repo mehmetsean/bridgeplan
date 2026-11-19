@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -348,7 +349,7 @@ def test_oversized_member(tmp_path: Path) -> None:
 def test_unknown_array_version(tmp_path: Path) -> None:
     path, _ = saved(tmp_path)
     put_member(path, "rating", b"\x93NUMPY\x03\x00" + bytes(20))
-    expect_refused(path, "unknown array version")
+    expect_refused(path, "unknown array version.*build again")
 
 
 def test_version_2_header_is_read(tmp_path: Path) -> None:
@@ -703,3 +704,145 @@ def test_sample_just_above_one(tmp_path: Path, value: float) -> None:
     path, _ = saved(tmp_path)
     edit_meta(path, sample=value)
     expect_refused(path, "outside 0 to 1")
+
+
+def test_cap_leaves_headroom_over_the_full_panel() -> None:
+    assert cache.MAX_ROWS >= 1.3 * 8_761_015
+    assert cache.MAX_ROWS <= 12_000_000
+
+
+def valid_meta(rows: int) -> dict[str, Any]:
+    return {
+        "format": cache.FORMAT,
+        "rows": rows,
+        "code_version": bridgeplan.__version__,
+        "sample": 1.0,
+        "max_file_year": None,
+        "counts": {},
+        "sha256": {str(y): h for y, h in HASHES.items()},
+    }
+
+
+def test_row_count_boundary(tmp_path: Path) -> None:
+    cache.check_meta(tmp_path, valid_meta(cache.MAX_ROWS), HASHES, None)
+    cache.check_meta(tmp_path, valid_meta(0), HASHES, None)
+    with pytest.raises(cache.CacheError, match="claims"):
+        cache.check_meta(tmp_path, valid_meta(cache.MAX_ROWS + 1), HASHES, None)
+
+
+META_NAMES = ["format", "code_version", "sample", "max_file_year", "counts", "rows"]
+
+
+@pytest.mark.parametrize("key", META_NAMES)
+def test_each_missing_meta_key(tmp_path: Path, key: str) -> None:
+    path, _ = saved(tmp_path)
+
+    def change(d: dict[str, Any]) -> None:
+        meta = json.loads(d["meta"].tobytes())
+        del meta[key]
+        d["meta"] = np.frombuffer(json.dumps(meta).encode(), dtype=np.uint8)
+
+    rewrite(path, change)
+    expect_refused(path, "no readable metadata")
+
+
+@pytest.mark.parametrize("value", ["1", 1.5, None, [1], True])
+def test_format_that_is_not_an_int(tmp_path: Path, value: object) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, format=value)
+    expect_refused(path, "bad format value.*build again")
+
+
+@pytest.mark.parametrize("year", [2000, 2025])
+def test_year_limits_accepted(tmp_path: Path, year: int) -> None:
+    path, built = saved(tmp_path)
+
+    def change(d: dict[str, Any]) -> None:
+        d["file_year"] = np.full_like(d["file_year"], year)
+        d["year"] = np.full_like(d["year"], year)
+
+    rewrite(path, change)
+    edit_meta(path, max_file_year=year, counts={str(year): {"read": 1}})
+    assert len(cache.load_panel(path, HASHES)) == len(built)
+
+
+@pytest.mark.parametrize("year", [1999, 2026])
+def test_year_limits_refused(tmp_path: Path, year: int) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, max_file_year=year)
+    expect_refused(path, "max_file_year")
+    path, _ = saved(tmp_path)
+    edit_meta(path, counts={str(year): {"read": 1}})
+    expect_refused(path, "bad counts")
+    path, _ = saved(tmp_path)
+
+    def change(d: dict[str, Any]) -> None:
+        d["file_year"] = np.full_like(d["file_year"], year)
+        d["year"] = np.full_like(d["year"], year)
+
+    rewrite(path, change)
+    expect_refused(path, "out of range")
+
+
+@pytest.mark.parametrize(
+    "member",
+    [
+        b"\x93NUMPY\x01\x00" + b"\x05\x00" + b"not a dict",
+        b"",
+        b"\x93NU",
+    ],
+)
+def test_garbage_array_member(tmp_path: Path, member: bytes) -> None:
+    path, _ = saved(tmp_path)
+    put_member(path, "rating", member)
+    expect_refused(path, "cannot read.*build again")
+
+
+@pytest.mark.parametrize(
+    "error", [OSError, EOFError, NotImplementedError, zlib.error, MemoryError]
+)
+def test_reader_errors_become_cache_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    path, _ = saved(tmp_path)
+
+    def fail(*args: object) -> None:
+        raise error("boom")
+
+    monkeypatch.setattr(cache, "read_array", fail)
+    expect_refused(path, "cannot read.*build again")
+
+
+@pytest.mark.parametrize("value", [None, [1]])
+def test_counts_value_of_the_wrong_type(tmp_path: Path, value: object) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, counts={"2020": {"x": value}})
+    expect_refused(path, "bad counts")
+
+
+@pytest.mark.parametrize("value", [-1, -(10**9)])
+def test_negative_count(tmp_path: Path, value: int) -> None:
+    path, _ = saved(tmp_path)
+    edit_meta(path, counts={"2020": {"x": value}})
+    expect_refused(path, "bad counts.*build again")
+
+
+def test_file_size_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path, built = saved(tmp_path)
+    size = path.stat().st_size
+    monkeypatch.setattr(cache, "MAX_FILE_BYTES", size)
+    assert len(cache.load_panel(path, HASHES)) == len(built)
+    monkeypatch.setattr(cache, "MAX_FILE_BYTES", size - 1)
+    expect_refused(path, "is over")
+
+
+def test_member_size_boundary(tmp_path: Path) -> None:
+    path, built = saved(tmp_path)
+    rows = len(built)
+    header = len(fake_member(rows))
+    limit = rows + cache.HEADER_SLACK
+    good = built.rating.astype(np.int8).tobytes()
+    put_member(path, "rating", fake_member(rows) + good + bytes(limit - header - rows))
+    assert len(cache.load_panel(path, HASHES)) == rows
+    put_member(path, "rating", fake_member(rows) + bytes(limit - header + 1))
+    expect_refused(path, "too large")
