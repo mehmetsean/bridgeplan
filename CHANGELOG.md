@@ -14,3 +14,4 @@ All notable changes are listed here. The format follows Keep a Changelog.
 - Text of 23 CFR 490.409 (b), the (c) lead-in and (c)(1) in docs/nbi_fields.md, and an ADR for the fetch exit codes (0, 1, 3).
 - scripts/nbi_profile.py prints the per-year size and record tables in docs/nbi_fields.md from the pinned zips.
 - Measured zip and unzipped sizes and record lengths per year in docs/nbi_fields.md.
+- Cohort chains (40 cohorts from material, culvert and age band) with the pooled chain as a Dirichlet prior of weight kappa, a kappa tuning function, a time-inhomogeneous forecast that moves bridges into the next age band, and `risk.pof` (ADR 15). Action effects follow in the plan PR.

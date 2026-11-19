@@ -14,3 +14,4 @@
 - [0012 Columnar panel build and the npz cache](0012-columnar-panel-build-and-npz-cache.md)
 - [0013 Examples sample and manifest](0013-examples-sample-and-manifest.md)
 - [0014 Markov core: persistence, per-gap empirical and the pooled EM chain](0014-markov-core.md)
+- [0015 Cohort chains, kappa tuning and probability of failure](0015-cohort-chains-and-pof.md)
