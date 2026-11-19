@@ -28,4 +28,6 @@ Build is the panel build, O(R) reading plus O(M log M) sort for R records and M 
 
 ## Limits
 
-The sample is small, an estimated 1,500 bridges (not measured, because the full files were not built for this PR). It shows the shape of the data and runs the code. It is not for estimating state or national figures.
+- The sample is small and shows the shape of the data. It is not for estimating state or national figures.
+- The 3 MB cap and the figure of about 1,500 bridges are not measured. The full files were not built for this PR. As an estimate, about 40,000 rows at roughly 60 bytes a row is about 2.4 MB, which is near the cap. If the real build goes over 3 MB, `build` raises, removes the files it just wrote, and the default sample must shrink.
+- This PR adds the script, tests and docs only. A later PR with the real data delivers examples/ and its outputs.

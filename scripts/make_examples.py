@@ -4,7 +4,8 @@ Usage:
   python scripts/make_examples.py build RAW [--out examples] [--sample 0.0025]
   python scripts/make_examples.py --check [--out examples]
 
-RAW is the folder with the pinned zips from bridgeplan fetch. build writes
+RAW is the folder with the pinned zips from bridgeplan fetch. build overwrites
+existing files in the out folder and writes
 panel_sample.csv, README.txt and manifest.json. --check reads only the files in
 examples/ and the pins in sources.json, so CI needs no download.
 """
@@ -45,7 +46,7 @@ README = """bridgeplan examples
 
 A 0.25 percent hash sample of bridges from the FHWA National Bridge Inventory
 (NBI) yearly files, routine inspections only, with the fields the models use.
-Synthetic data is not used here: these are public NBI records.
+These are real public NBI records, not synthetic data.
 Made by scripts/make_examples.py. manifest.json lists the sha256 of each file,
 the row counts and the pinned source files. Check it with:
 python scripts/make_examples.py --check
@@ -114,6 +115,10 @@ def make_manifest(
     }
 
 
+def folder_bytes(out: Path) -> int:
+    return sum(p.stat().st_size for p in out.iterdir() if p.is_file())
+
+
 def build(
     raw: Path,
     out: Path,
@@ -133,12 +138,15 @@ def build(
     (out / README_NAME).write_text(README, encoding="ascii")
     manifest = make_manifest(built, out, rows, hashes, table)
     text = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
-    (out / MANIFEST_NAME).write_text(text, encoding="ascii")
-    total = sum(p.stat().st_size for p in out.iterdir())
+    total = sum((out / n).stat().st_size for n in (CSV_NAME, README_NAME)) + len(text)
     if total > MAX_BYTES:
+        (out / CSV_NAME).unlink()
+        (out / README_NAME).unlink()
         raise ExamplesError(
-            f"examples are {total} bytes, over {MAX_BYTES}. Use a smaller --sample."
+            f"examples would be {total} bytes, over {MAX_BYTES}."
+            " Use a smaller --sample. Nothing was kept."
         )
+    (out / MANIFEST_NAME).write_text(text, encoding="ascii")
     return manifest
 
 
@@ -167,6 +175,9 @@ def check_files(
 ) -> list[str]:
     problems = []
     for name, entry in sorted(files.items()):
+        if name not in (CSV_NAME, README_NAME) or Path(name).name != name:
+            problems.append(f"{name} is not an allowed manifest file name")
+            continue
         path = out / name
         if not path.is_file():
             problems.append(f"{name} is missing")
@@ -177,7 +188,7 @@ def check_files(
     csv_path = out / CSV_NAME
     if csv_path.is_file() and count_rows(csv_path) != manifest["rows"]:
         problems.append(f"{CSV_NAME} row count differs from the manifest")
-    total = sum(p.stat().st_size for p in out.iterdir())
+    total = folder_bytes(out)
     if total > MAX_BYTES:
         problems.append(f"examples are {total} bytes, over {MAX_BYTES}")
     if manifest["sample"] != SAMPLE:

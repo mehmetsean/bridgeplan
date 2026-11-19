@@ -102,8 +102,14 @@ def test_check_finds_changed_pin_and_size(
     mod = load()
     raw, out, sources = setup(tmp_path)
     mod.build(raw, out, 0.0025, sources)
-    changed = {**sources, 2020: fetch.Source(2020, "u", "0" * 64, 1, 1, 445, 1)}
-    assert mod.check(out, changed) == ["source pin for 2020 differs from sources.json"]
+    msg = ["source pin for 2020 differs from sources.json"]
+    old = sources[2020]
+    new_hash = fetch.Source(2020, old.url, "0" * 64, 1, 1, 445, 1)
+    new_url = fetch.Source(
+        2020, "https://www.fhwa.dot.gov/y.zip", old.sha256, 1, 1, 445, 1
+    )
+    assert mod.check(out, {**sources, 2020: new_hash}) == msg
+    assert mod.check(out, {**sources, 2020: new_url}) == msg
     monkeypatch.setattr(mod, "MAX_BYTES", 10)
     assert any("over 10" in p for p in mod.check(out, sources))
     with pytest.raises(mod.ExamplesError, match="over 10"):
@@ -155,3 +161,41 @@ def test_main_paths(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "sample" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         mod.main([])
+
+
+def test_size_cap_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = load()
+    raw, out, sources = setup(tmp_path)
+    mod.build(raw, out, 0.0025, sources)
+    total = mod.folder_bytes(out)
+    monkeypatch.setattr(mod, "MAX_BYTES", total)
+    assert mod.check(out, sources) == []
+    mod.build(raw, out, 0.0025, sources)
+    monkeypatch.setattr(mod, "MAX_BYTES", total - 1)
+    assert any("over" in p for p in mod.check(out, sources))
+    with pytest.raises(mod.ExamplesError, match="Nothing was kept"):
+        mod.build(raw, out, 0.0025, sources)
+    assert list(out.iterdir()) == [out / "manifest.json"]
+
+
+def test_manifest_file_names_are_limited(tmp_path: Path) -> None:
+    mod = load()
+    raw, out, sources = setup(tmp_path)
+    mod.build(raw, out, 0.0025, sources)
+    path = out / "manifest.json"
+    data = json.loads(path.read_text())
+    entry = data["files"]["README.txt"]
+    for bad in ("../README.txt", "sub/README.txt", "other.txt", "/etc/hosts"):
+        data["files"][bad] = entry
+    path.write_text(json.dumps(data))
+    problems = mod.check(out, sources)
+    for bad in ("../README.txt", "sub/README.txt", "other.txt", "/etc/hosts"):
+        assert f"{bad} is not an allowed manifest file name" in problems
+
+
+def test_subfolder_is_not_in_the_manifest(tmp_path: Path) -> None:
+    mod = load()
+    raw, out, sources = setup(tmp_path)
+    mod.build(raw, out, 0.0025, sources)
+    (out / "sub").mkdir()
+    assert mod.check(out, sources) == ["sub is not in the manifest"]
