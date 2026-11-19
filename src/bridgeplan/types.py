@@ -164,3 +164,33 @@ class Transitions:
         zero: BoolArray = self.start_rating == 0
         leaves: BoolArray = self.end_rating > 0
         return zero & leaves
+
+
+PROB_FLOOR = 1e-6
+
+
+def floor_rows(x: FloatArray, floor: float = PROB_FLOOR) -> FloatArray:
+    y: FloatArray = np.maximum(x, floor)
+    out: FloatArray = y / y.sum(axis=1, keepdims=True)
+    return out
+
+
+@dataclass(frozen=True)
+class MarkovModel:
+    matrix: FloatArray
+    loglik: float
+    objective: float
+    iterations: int
+    converged: bool
+    start_diff: float
+    n_used: int
+    n_left_zero: int
+    n_zero_prob: int
+
+    def predict_proba(self, tr: Transitions, gap: IntArray) -> FloatArray:
+        out = np.zeros((len(gap), N_STATES))
+        for g in np.unique(gap):
+            rows = gap == g
+            power = np.linalg.matrix_power(self.matrix, int(g))
+            out[rows] = power[tr.start_rating[rows]]
+        return floor_rows(out)
