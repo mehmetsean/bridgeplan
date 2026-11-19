@@ -6,6 +6,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from bridgeplan.markov import (
+    EmControl,
     allowed_cells,
     count_matrices,
     em_run,
@@ -37,7 +38,7 @@ def test_em_objective_never_falls(data: list[tuple[int, int, int]], which: int) 
     keep = fit_rows(tr) & ~tr.leaves_zero
     counts = count_matrices(tr, keep)
     p0 = start_points(counts, 0.1, 1)[which]
-    _, trace, _ = em_run(counts, p0, 0.1, max_steps=60)
+    _, trace, _ = em_run(counts, p0, 0.1, control=EmControl(max_steps=60))
     for a, b in zip(trace, trace[1:], strict=False):
         assert b >= a - 1e-12 * abs(a)
 
@@ -121,6 +122,6 @@ def test_em_objective_never_falls_with_prior(
     counts = count_matrices(tr, keep)
     extra = kappa * fit_chain(tr).matrix
     p0 = start_points(counts, 0.1, 1)[which]
-    _, trace, _ = em_run(counts, p0, 0.1, max_steps=60, extra=extra)
+    _, trace, _ = em_run(counts, p0, 0.1, control=EmControl(max_steps=60), extra=extra)
     for a, b in zip(trace, trace[1:], strict=False):
         assert b >= a - 1e-12 * abs(a)

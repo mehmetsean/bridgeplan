@@ -19,6 +19,18 @@ TOL = 1e-10
 MAX_STEPS = 5000
 
 
+@dataclass(frozen=True)
+class EmControl:
+    """tol None means no stopping rule: run exactly max_steps steps."""
+
+    tol: float | None = TOL
+    max_steps: int = MAX_STEPS
+
+
+DEFAULT_EM = EmControl()
+FIXED_500 = EmControl(tol=None, max_steps=500)
+
+
 class Forecaster(Protocol):
     def predict_proba(self, tr: Transitions, gap: IntArray) -> FloatArray: ...
 
@@ -158,18 +170,19 @@ def em_run(
     counts: FloatArray,
     p0: FloatArray,
     alpha: float = 0.1,
-    tol: float = TOL,
-    max_steps: int = MAX_STEPS,
+    control: EmControl = DEFAULT_EM,
     extra: FloatArray | None = None,
 ) -> tuple[FloatArray, list[float], bool]:
     check_alpha(alpha)
     p = p0
     trace = [objective(counts, p, alpha, extra)[1]]
     converged = False
-    for _ in range(max_steps):
+    for _ in range(control.max_steps):
         p = em_step(counts, p, alpha, extra)
         trace.append(objective(counts, p, alpha, extra)[1])
-        if trace[-1] - trace[-2] <= tol * abs(trace[-1]):
+        if control.tol is not None and trace[-1] - trace[-2] <= control.tol * abs(
+            trace[-1]
+        ):
             converged = True
             break
     return p, trace, converged
@@ -197,10 +210,14 @@ def start_points(counts: FloatArray, alpha: float, seed: int) -> list[FloatArray
 
 
 def fit_counts(
-    counts: FloatArray, alpha: float, seed: int, extra: FloatArray | None = None
+    counts: FloatArray,
+    alpha: float,
+    seed: int,
+    extra: FloatArray | None = None,
+    control: EmControl = DEFAULT_EM,
 ) -> tuple[FloatArray, float, float, int, bool, float, int]:
     starts = start_points(counts, alpha, seed)
-    runs = [em_run(counts, p0, alpha, extra=extra) for p0 in starts]
+    runs = [em_run(counts, p0, alpha, control, extra) for p0 in starts]
     best = max(runs, key=lambda run: run[1][-1])
     p = best[0]
     diff = max(float(np.abs(a[0] - b[0]).max()) for a in runs for b in runs)
@@ -212,13 +229,20 @@ def fit_counts(
     return p, loglik, obj, len(best[1]) - 1, best[2], diff, n_zero
 
 
-def fit_chain(tr: Transitions, alpha: float = 0.1, seed: int = 0) -> MarkovModel:
+def fit_chain(
+    tr: Transitions,
+    alpha: float = 0.1,
+    seed: int = 0,
+    control: EmControl = DEFAULT_EM,
+) -> MarkovModel:
     check_alpha(alpha)
     keep = fit_rows(tr)
     n_left_zero = int((tr.leaves_zero & keep).sum())
     keep = keep & ~tr.leaves_zero
     counts = count_matrices(tr, keep)
-    p, loglik, obj, steps, converged, diff, n_zero = fit_counts(counts, alpha, seed)
+    p, loglik, obj, steps, converged, diff, n_zero = fit_counts(
+        counts, alpha, seed, control=control
+    )
     return MarkovModel(
         matrix=p,
         loglik=loglik,
