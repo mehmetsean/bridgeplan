@@ -111,7 +111,15 @@ def powers_of(p: FloatArray) -> list[FloatArray]:
     return out
 
 
-def objective(counts: FloatArray, p: FloatArray, alpha: float) -> tuple[float, float]:
+def pseudo(alpha: float, extra: FloatArray | None) -> FloatArray:
+    base = np.full((N_STATES, N_STATES), alpha)
+    out: FloatArray = base if extra is None else base + extra
+    return out
+
+
+def objective(
+    counts: FloatArray, p: FloatArray, alpha: float, extra: FloatArray | None = None
+) -> tuple[float, float]:
     powers = powers_of(p)
     loglik = 0.0
     for g in range(1, MAX_GAP_YEARS + 1):
@@ -120,11 +128,13 @@ def objective(counts: FloatArray, p: FloatArray, alpha: float) -> tuple[float, f
         ok = (n > 0) & (pg > 0)
         loglik += float((n[ok] * np.log(pg[ok])).sum())
     allowed = allowed_cells()
-    prior = alpha * float(np.log(p[allowed]).sum())
+    prior = float((pseudo(alpha, extra)[allowed] * np.log(p[allowed])).sum())
     return loglik, loglik + prior
 
 
-def em_step(counts: FloatArray, p: FloatArray, alpha: float) -> FloatArray:
+def em_step(
+    counts: FloatArray, p: FloatArray, alpha: float, extra: FloatArray | None = None
+) -> FloatArray:
     check_alpha(alpha)
     powers = powers_of(p)
     total = np.zeros((N_STATES, N_STATES))
@@ -139,7 +149,7 @@ def em_step(counts: FloatArray, p: FloatArray, alpha: float) -> FloatArray:
             inner += powers[r].T @ w @ powers[g - 1 - r].T
         total += p * inner
     allowed = allowed_cells()
-    total = np.where(allowed, total + alpha, 0.0)
+    total = np.where(allowed, total + pseudo(alpha, extra), 0.0)
     result: FloatArray = total / total.sum(axis=1, keepdims=True)
     return result
 
@@ -150,14 +160,15 @@ def em_run(
     alpha: float = 0.1,
     tol: float = TOL,
     max_steps: int = MAX_STEPS,
+    extra: FloatArray | None = None,
 ) -> tuple[FloatArray, list[float], bool]:
     check_alpha(alpha)
     p = p0
-    trace = [objective(counts, p, alpha)[1]]
+    trace = [objective(counts, p, alpha, extra)[1]]
     converged = False
     for _ in range(max_steps):
-        p = em_step(counts, p, alpha)
-        trace.append(objective(counts, p, alpha)[1])
+        p = em_step(counts, p, alpha, extra)
+        trace.append(objective(counts, p, alpha, extra)[1])
         if trace[-1] - trace[-2] <= tol * abs(trace[-1]):
             converged = True
             break
@@ -185,13 +196,11 @@ def start_points(counts: FloatArray, alpha: float, seed: int) -> list[FloatArray
     return [first, uniform, random]
 
 
-def fit_chain(tr: Transitions, alpha: float = 0.1, seed: int = 0) -> MarkovModel:
-    check_alpha(alpha)
-    keep = fit_rows(tr)
-    n_left_zero = int((tr.leaves_zero & keep).sum())
-    keep = keep & ~tr.leaves_zero
-    counts = count_matrices(tr, keep)
-    runs = [em_run(counts, p0, alpha) for p0 in start_points(counts, alpha, seed)]
+def fit_counts(
+    counts: FloatArray, alpha: float, seed: int, extra: FloatArray | None = None
+) -> tuple[FloatArray, float, float, int, bool, float, int]:
+    starts = start_points(counts, alpha, seed)
+    runs = [em_run(counts, p0, alpha, extra=extra) for p0 in starts]
     best = max(runs, key=lambda run: run[1][-1])
     p = best[0]
     diff = max(float(np.abs(a[0] - b[0]).max()) for a in runs for b in runs)
@@ -199,13 +208,23 @@ def fit_chain(tr: Transitions, alpha: float = 0.1, seed: int = 0) -> MarkovModel
     n_zero = 0
     for g in range(1, MAX_GAP_YEARS + 1):
         n_zero += int(counts[g - 1][powers[g] == 0].sum())
-    loglik, obj = objective(counts, p, alpha)
+    loglik, obj = objective(counts, p, alpha, extra)
+    return p, loglik, obj, len(best[1]) - 1, best[2], diff, n_zero
+
+
+def fit_chain(tr: Transitions, alpha: float = 0.1, seed: int = 0) -> MarkovModel:
+    check_alpha(alpha)
+    keep = fit_rows(tr)
+    n_left_zero = int((tr.leaves_zero & keep).sum())
+    keep = keep & ~tr.leaves_zero
+    counts = count_matrices(tr, keep)
+    p, loglik, obj, steps, converged, diff, n_zero = fit_counts(counts, alpha, seed)
     return MarkovModel(
         matrix=p,
         loglik=loglik,
         objective=obj,
-        iterations=len(best[1]) - 1,
-        converged=best[2],
+        iterations=steps,
+        converged=converged,
         start_diff=diff,
         n_used=int(counts.sum()),
         n_left_zero=n_left_zero,

@@ -349,3 +349,25 @@ def test_objective_hand_value() -> None:
     prior = 0.5 * np.log(p[allowed_cells()]).sum()
     assert loglik == pytest.approx(want)
     assert obj == pytest.approx(want + prior)
+
+
+def test_extra_prior_is_added_to_one_year_counts() -> None:
+    tr = make_tr([5, 5, 5], [5, 5, 4], [1, 1, 1])
+    counts = count_matrices(tr, fit_rows(tr))
+    extra = np.where(allowed_cells(), 2.0, 0.0)
+    p0 = np.where(allowed_cells(), 1.0, 0.0)
+    p0 = p0 / p0.sum(axis=1, keepdims=True)
+    p = em_step(counts, p0, 0.1, extra)
+    want = np.where(allowed_cells(), counts[0] + 2.1, 0.0)
+    want = want / want.sum(axis=1, keepdims=True)
+    assert np.allclose(p, want)
+
+
+def test_objective_includes_extra_prior() -> None:
+    p = np.where(allowed_cells(), 1.0, 0.0)
+    p = p / p.sum(axis=1, keepdims=True)
+    counts = np.zeros((4, 10, 10))
+    extra = np.where(allowed_cells(), 3.0, 0.0)
+    _, plain = objective(counts, p, 0.1)
+    _, with_extra = objective(counts, p, 0.1, extra)
+    assert with_extra < plain
