@@ -6,9 +6,9 @@ from typing import Any
 import numpy as np
 import pytest
 
-from bridgeplan import evaluate
+from bridgeplan import evaluate, metrics
 from bridgeplan.cohorts import KappaResult, fit_cohorts, tune_kappa
-from bridgeplan.markov import fit_chain, fit_empirical, fit_persistence
+from bridgeplan.markov import EmControl, fit_chain, fit_empirical, fit_persistence
 from bridgeplan.types import Transitions
 from eval_helpers import make_years
 from markov_helpers import make_tr
@@ -253,3 +253,87 @@ def test_kappa_is_tuned_on_inner_and_tuning_rows(
     evaluate.fit_models(s, KAPPAS)
     assert calls[0][0] is s.inner
     assert calls[0][1] is s.valid
+
+
+def window(draws: int = 200) -> evaluate.WindowResult:
+    tr = replace(make_years(), state=np.array(["01", "02", "03"] * 1000))
+    return evaluate.evaluate_origin(tr, 2016, KAPPAS, draws=draws)
+
+
+def test_intervals_have_every_model_metric_and_pair() -> None:
+    iv = window().intervals
+    assert iv is not None
+    assert set(iv.metrics) == set(evaluate.MODEL_NAMES)
+    for table in iv.metrics.values():
+        assert set(table) == set(metrics.ROW_METRICS)
+    for base in evaluate.BASELINES:
+        assert base not in iv.vs[base]
+        assert len(iv.vs[base]) == 3
+        assert set(iv.vs_states[base]) == set(iv.vs[base])
+    assert iv.n_states == 3
+    assert iv.n_bridges > 100
+
+
+def test_interval_estimates_match_the_scores() -> None:
+    res = window()
+    iv = res.intervals
+    assert iv is not None
+    for m in res.models:
+        got = iv.metrics[m.name]
+        assert got["log_loss"].estimate == pytest.approx(m.main.log_loss)
+        assert got["rps"].estimate == pytest.approx(m.main.rps)
+        assert got["brier"].estimate == pytest.approx(m.main.brier)
+        assert got["mae"].estimate == pytest.approx(m.main.mae)
+        assert got["accuracy"].estimate == pytest.approx(m.main.accuracy)
+        assert got["within_one"].estimate == pytest.approx(m.main.within_one)
+        for lo_hi in got.values():
+            assert lo_hi.lower <= lo_hi.upper
+
+
+def test_paired_estimates_are_score_differences() -> None:
+    res = window()
+    iv = res.intervals
+    assert iv is not None
+    by = {m.name: m for m in res.models}
+    d = iv.vs["persistence"]["cohort"]["log_loss"]
+    assert d.estimate == pytest.approx(
+        by["cohort"].main.log_loss - by["persistence"].main.log_loss
+    )
+    e = iv.vs["empirical"]["pooled"]["rps"]
+    assert e.estimate == pytest.approx(by["pooled"].main.rps - by["empirical"].main.rps)
+    own = iv.vs_states["empirical"]["persistence"]["brier"]
+    assert own.estimate == pytest.approx(
+        by["persistence"].main.brier - by["empirical"].main.brier
+    )
+
+
+def test_intervals_are_deterministic_and_seeded() -> None:
+    assert window().intervals == window().intervals
+    tr = make_years()
+    other = evaluate.evaluate_origin(tr, 2016, KAPPAS, draws=200, seed=1)
+    same = evaluate.evaluate_origin(tr, 2016, KAPPAS, draws=200)
+    assert other.intervals != same.intervals
+
+
+def test_zero_draws_skips_intervals() -> None:
+    assert window(0).intervals is None
+
+
+def test_prefit_models_are_used() -> None:
+    tr = make_years()
+    split = evaluate.split_origin(tr, 2016)
+    fitted = evaluate.fit_models(split, KAPPAS)
+    a = evaluate.evaluate_origin(tr, 2016, KAPPAS, draws=20, fitted=fitted)
+    b = evaluate.evaluate_origin(tr, 2016, KAPPAS, draws=20)
+    assert a == b
+
+
+def test_fixed_em_control_reaches_the_fits() -> None:
+    tr = make_years()
+    fixed = EmControl(tol=None, max_steps=3)
+    split = evaluate.split_origin(tr, 2016)
+    _, models = evaluate.fit_models(split, KAPPAS, fixed)
+    pooled = models["pooled"]
+    assert pooled.iterations == 3  # type: ignore[attr-defined]
+    out = evaluate.evaluate_all(tr, (2016,), KAPPAS, fixed, draws=10)
+    assert len(out) == 1

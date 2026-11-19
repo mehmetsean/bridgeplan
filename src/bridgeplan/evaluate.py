@@ -5,8 +5,11 @@ from typing import Any
 import numpy as np
 
 from bridgeplan import metrics
+from bridgeplan.bootstrap import DRAWS, SEED, Interval, bootstrap_means, cluster_codes
 from bridgeplan.cohorts import DEFAULT_KAPPAS, fit_cohorts, tune_kappa
 from bridgeplan.markov import (
+    DEFAULT_EM,
+    EmControl,
     Forecaster,
     fit_chain,
     fit_empirical,
@@ -27,6 +30,7 @@ MAX_MONTHS = 12 * MAX_GAP_YEARS + 5
 ORIGINS = (2016, 2019, 2022)
 HORIZON = 3
 MODEL_NAMES = ("persistence", "empirical", "pooled", "cohort")
+BASELINES = ("persistence", "empirical")
 
 
 class TimeGuardError(ValueError):
@@ -125,6 +129,24 @@ class ModelScores:
     by_gap: dict[int, Scores]
 
 
+Table = dict[str, dict[str, Interval]]
+
+
+@dataclass(frozen=True)
+class WindowIntervals:
+    """Bootstrap intervals on the main rows, fitted models held fixed.
+
+    metrics: model, then metric. vs: baseline, model, metric, as the model
+    minus the baseline. vs_states is vs with states as the clusters.
+    """
+
+    n_bridges: int
+    n_states: int
+    metrics: Table
+    vs: dict[str, Table]
+    vs_states: dict[str, Table]
+
+
 @dataclass(frozen=True)
 class WindowResult:
     origin: int
@@ -138,14 +160,18 @@ class WindowResult:
     work_share: float
     kappa: float
     models: tuple[ModelScores, ...]
+    intervals: WindowIntervals | None
+
+
+Fitted = tuple[float, dict[str, Forecaster]]
 
 
 def fit_models(
-    split: Split, kappas: Sequence[float]
-) -> tuple[float, dict[str, Forecaster]]:
-    tuned = tune_kappa(split.inner, split.valid, kappas=kappas)
-    pooled = fit_chain(split.train)
-    cohort = fit_cohorts(split.train, kappa=tuned.best, pooled=pooled)
+    split: Split, kappas: Sequence[float], control: EmControl = DEFAULT_EM
+) -> Fitted:
+    tuned = tune_kappa(split.inner, split.valid, kappas=kappas, control=control)
+    pooled = fit_chain(split.train, control=control)
+    cohort = fit_cohorts(split.train, kappa=tuned.best, pooled=pooled, control=control)
     models: dict[str, Forecaster] = {
         "persistence": fit_persistence(split.train),
         "empirical": fit_empirical(split.train),
@@ -180,8 +206,82 @@ def score_model(
     )
 
 
+def row_table(
+    models: dict[str, Forecaster], test: Transitions, gap: IntArray, main: BoolArray
+) -> dict[str, dict[str, FloatArray]]:
+    y = test.end_rating[main]
+    return {
+        name: metrics.row_values(m.predict_proba(test, gap)[main], y)
+        for name, m in models.items()
+    }
+
+
+def split_key(key: str) -> tuple[str, str]:
+    left, metric = key.split("|")
+    return left, metric
+
+
+def paired_columns(
+    rows: dict[str, dict[str, FloatArray]],
+) -> dict[str, FloatArray]:
+    cols = {}
+    for base in BASELINES:
+        for name in rows:
+            if name != base:
+                for metric in metrics.ROW_METRICS:
+                    diff = rows[name][metric] - rows[base][metric]
+                    cols[f"{base}/{name}|{metric}"] = diff
+    return cols
+
+
+def unpack_paired(found: dict[str, Interval]) -> dict[str, Table]:
+    out: dict[str, Table] = {b: {} for b in BASELINES}
+    for key, interval in found.items():
+        pair, metric = split_key(key)
+        base, name = pair.split("/")
+        out[base].setdefault(name, {})[metric] = interval
+    return out
+
+
+def make_intervals(
+    rows: dict[str, dict[str, FloatArray]],
+    test: Transitions,
+    main: BoolArray,
+    draws: int,
+    seed: int,
+) -> WindowIntervals:
+    cols = {
+        f"{name}|{metric}": v
+        for name, vals in rows.items()
+        for metric, v in vals.items()
+    }
+    bridges = cluster_codes(test.bridge[main])
+    found = bootstrap_means(cols, bridges, draws, seed)
+    table: Table = {}
+    for key, interval in found.items():
+        name, metric = split_key(key)
+        table.setdefault(name, {})[metric] = interval
+    paired = paired_columns(rows)
+    by_bridge = bootstrap_means(paired, bridges, draws, seed)
+    states = cluster_codes(test.state[main])
+    by_state = bootstrap_means(paired, states, draws, seed)
+    return WindowIntervals(
+        n_bridges=int(bridges.max()) + 1,
+        n_states=int(states.max()) + 1,
+        metrics=table,
+        vs=unpack_paired(by_bridge),
+        vs_states=unpack_paired(by_state),
+    )
+
+
 def evaluate_origin(
-    tr: Transitions, origin: int, kappas: Sequence[float] = DEFAULT_KAPPAS
+    tr: Transitions,
+    origin: int,
+    kappas: Sequence[float] = DEFAULT_KAPPAS,
+    control: EmControl = DEFAULT_EM,
+    draws: int = DRAWS,
+    seed: int = SEED,
+    fitted: Fitted | None = None,
 ) -> WindowResult:
     split = split_origin(tr, origin)
     test = split.test
@@ -190,8 +290,12 @@ def evaluate_origin(
     main = rows & ~test.work
     if not main.any():
         raise ValueError(f"no test rows for origin {origin}")
-    kappa, models = fit_models(split, kappas)
+    kappa, models = fitted or fit_models(split, kappas, control)
     scored = tuple(score_model(n, m, test, gap, rows) for n, m in models.items())
+    intervals = None
+    if draws > 0:
+        table = row_table(models, test, gap, main)
+        intervals = make_intervals(table, test, main, draws, seed)
     n_work = int((rows & test.work).sum())
     return WindowResult(
         origin=origin,
@@ -205,6 +309,7 @@ def evaluate_origin(
         work_share=n_work / int(rows.sum()),
         kappa=kappa,
         models=scored,
+        intervals=intervals,
     )
 
 
@@ -212,5 +317,8 @@ def evaluate_all(
     tr: Transitions,
     origins: Sequence[int] = ORIGINS,
     kappas: Sequence[float] = DEFAULT_KAPPAS,
+    control: EmControl = DEFAULT_EM,
+    draws: int = DRAWS,
+    seed: int = SEED,
 ) -> tuple[WindowResult, ...]:
-    return tuple(evaluate_origin(tr, o, kappas) for o in origins)
+    return tuple(evaluate_origin(tr, o, kappas, control, draws, seed) for o in origins)
