@@ -17,3 +17,6 @@ All notable changes are listed here. The format follows Keep a Changelog.
 - Cohort chains (40 cohorts from material, culvert and age band) with the pooled chain as a Dirichlet prior of weight kappa, a kappa tuning function, a time-inhomogeneous forecast that moves bridges into the next age band, and `risk.pof` (ADR 15).
 - Empirical action effects (`risk.action_effects`): rating after replacement (Item 27 change) and rehabilitation (Item 106 change) from training years, with counts and a fall back to 9 and 7 below 500 cases. Transitions and the bridge table now carry deck area, NHS and state (ADR 16).
 - Evaluation core: forecast metrics and calibration (src/bridgeplan/metrics.py), rolling origins 2016, 2019 and 2022 with a time guard, Item 91 gap input, work-flag handling and one-step scores for the four models (src/bridgeplan/evaluate.py, ADR 17).
+- Evaluation part 2: Poisson cluster bootstrap with paired differences and a states-as-clusters row, the multi-step PoF check for origins 2016 and 2019, work-flag sensitivity runs, `src/bridgeplan/measured.json` with a CI block from examples/ and `scripts/make_measured.py --check` (ADR 18).
+- `bridgeplan evaluate` and `bridgeplan reproduce --quick` now run. Top-share capture counts ties in proportion.
+- examples/: the 0.25 percent sample and its manifest.

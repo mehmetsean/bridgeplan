@@ -4,7 +4,7 @@ Status: Proposed
 
 ## Context
 
-ADR 6 chose forward-in-time splits. This record covers the first part of the evaluation: the metrics, the split, the guard and the one-step scores. Bootstraps, the multi-step check and measured.json come in the next PR.
+ADR 6 chose forward-in-time splits. This record covers the first part of the evaluation: the metrics, the split, the guard and the one-step scores. Bootstraps, the multi-step check and measured.json are in ADR 18.
 
 ## Options
 
@@ -32,5 +32,4 @@ Splitting is O(m) for m transitions. Scoring is O(n k) per model for n test rows
 
 - The start side of a test transition comes from the transitions given. The per-origin panel dedup that keeps it at the version from files up to T0 belongs to the panel build; this module cannot check it.
 - The window length of 3 years and the three origins are fixed. A window with no scorable rows is an error, not a silent skip.
-- The other work-flag sensitivity rows (any rise of 1 or more; Items 27 and 106 only) are not here. They need the panel's `rule` argument, so they come with the panel or the next evaluation PR.
-- Intervals are not here yet, so differences between models are point values.
+- The other work-flag sensitivity rows (any rise of 1 or more; Items 27 and 106 only) and the intervals are in ADR 18.
