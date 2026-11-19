@@ -180,6 +180,33 @@ def check_ratings(x: IntArray) -> None:
         raise ValueError(f"ratings must be 0 to {N_STATES - 1}")
 
 
+MATERIAL_GROUPS = (4, 0, 0, 1, 1, 2, 2, 3, 4, 4)
+MATERIAL_NAMES = ("concrete", "steel", "prestressed", "wood", "other")
+POOR_STATES = POOR_MAX + 1
+
+
+@dataclass(frozen=True)
+class BridgeTable:
+    rating: IntArray
+    culvert: IntArray
+    material: IntArray
+    year_built: IntArray
+    year: IntArray
+
+    def __len__(self) -> int:
+        return len(self.rating)
+
+
+def table_of(tr: Transitions) -> BridgeTable:
+    return BridgeTable(
+        rating=tr.start_rating,
+        culvert=tr.culvert,
+        material=tr.material,
+        year_built=tr.year_built,
+        year=tr.start_year,
+    )
+
+
 @dataclass(frozen=True)
 class MarkovModel:
     matrix: FloatArray
@@ -200,4 +227,82 @@ class MarkovModel:
             rows = clipped == g
             power = np.linalg.matrix_power(self.matrix, int(g))
             out[rows] = power[tr.start_rating[rows]]
+        return floor_rows(out)
+
+    def propagate(self, table: BridgeTable, years: int) -> FloatArray:
+        check_years(years)
+        check_ratings(table.rating)
+        dist = np.eye(N_STATES)[table.rating]
+        out = np.zeros((len(table), years, N_STATES))
+        for k in range(years):
+            dist = dist @ self.matrix
+            out[:, k] = dist
+        return out
+
+
+def check_years(years: int) -> None:
+    if years < 1:
+        raise ValueError(f"years must be at least 1, got {years}")
+
+
+@dataclass(frozen=True)
+class CohortSpec:
+    age_edges: tuple[int, ...] = (20, 40, 60)
+    min_transitions: int = 100
+
+    @property
+    def n_bands(self) -> int:
+        return len(self.age_edges) + 1
+
+    @property
+    def n_cohorts(self) -> int:
+        return len(MATERIAL_NAMES) * 2 * self.n_bands
+
+    def cohort_of(self, table: BridgeTable, step: int = 0) -> IntArray:
+        known = table.year_built > 0
+        age = np.where(known, table.year + step - table.year_built, 0)
+        band = np.searchsorted(np.array(self.age_edges), age, side="right")
+        code = np.clip(table.material, 0, len(MATERIAL_GROUPS) - 1)
+        group = np.array(MATERIAL_GROUPS)[code]
+        is_culvert = (table.culvert != 0).astype(np.int64)
+        out: IntArray = (group * 2 + is_culvert) * self.n_bands + band
+        return out
+
+    def label(self, cohort: int) -> str:
+        rest, band = divmod(cohort, self.n_bands)
+        group, is_culvert = divmod(rest, 2)
+        edges = (0, *self.age_edges)
+        low = edges[band]
+        last = band + 1 == len(edges)
+        span = f"{low}+" if last else f"{low} to {edges[band + 1] - 1}"
+        kind = "culvert" if is_culvert else "bridge"
+        return f"{MATERIAL_NAMES[group]} {kind} age {span}"
+
+
+@dataclass(frozen=True)
+class CohortModel:
+    spec: CohortSpec
+    pooled: MarkovModel
+    matrices: FloatArray
+    models: tuple[MarkovModel, ...]
+    kappa: float
+    small: tuple[int, ...]
+
+    def propagate(self, table: BridgeTable, years: int) -> FloatArray:
+        check_years(years)
+        check_ratings(table.rating)
+        dist = np.eye(N_STATES)[table.rating]
+        out = np.zeros((len(table), years, N_STATES))
+        for k in range(years):
+            cohort = self.spec.cohort_of(table, k)
+            for c in np.unique(cohort):
+                rows = cohort == c
+                dist[rows] = dist[rows] @ self.matrices[c]
+            out[:, k] = dist
+        return out
+
+    def predict_proba(self, tr: Transitions, gap: IntArray) -> FloatArray:
+        years = np.clip(gap, 1, MAX_GAP_YEARS)
+        steps = self.propagate(table_of(tr), MAX_GAP_YEARS)
+        out: FloatArray = steps[np.arange(len(gap)), years - 1]
         return floor_rows(out)

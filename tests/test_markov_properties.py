@@ -109,3 +109,18 @@ def test_recovers_true_matrix() -> None:
     assert model.converged
     assert model.n_zero_prob == 0
     assert model.start_diff < 1e-3
+
+
+@settings(max_examples=30, deadline=None)
+@given(rows, st.integers(0, 2), st.floats(0.0, 50.0))
+def test_em_objective_never_falls_with_prior(
+    data: list[tuple[int, int, int]], which: int, kappa: float
+) -> None:
+    tr = build(data)
+    keep = fit_rows(tr) & ~tr.leaves_zero
+    counts = count_matrices(tr, keep)
+    extra = kappa * fit_chain(tr).matrix
+    p0 = start_points(counts, 0.1, 1)[which]
+    _, trace, _ = em_run(counts, p0, 0.1, max_steps=60, extra=extra)
+    for a, b in zip(trace, trace[1:], strict=False):
+        assert b >= a - 1e-12 * abs(a)
