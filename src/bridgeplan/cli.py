@@ -2,13 +2,26 @@ import argparse
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
-from bridgeplan import cache, columnar, fetch, nbi, panel
+from bridgeplan import cache, columnar, evaluate, fetch, measured, nbi, panel
 
 NOT_BUILT = 2
 FETCH_ERROR = 1
 BUILD_ERROR = 1
+EVALUATE_ERROR = 1
+MAX_PROBLEMS = 20
 YEAR_DROPPED = 3
+REPRODUCE_FAILED = 1
+EVALUATE_EPILOG = (
+    "exit codes: 0 done, 1 error, 3 the layout gate dropped at least one year. "
+    "Writes results.json in --out. Needs the files for 2000 to 2025."
+)
+REPRODUCE_EPILOG = (
+    "--quick recomputes the CI block from the examples folder and compares it with "
+    "measured.json (exit 0 same, 1 different or an error). Without --quick the full "
+    "run is not built yet (exit 2)."
+)
 FETCH_EPILOG = (
     "exit codes: 0 all years downloaded and passed the layout gate, "
     "1 fetch error, 3 the layout gate dropped at least one year (listed in the output)"
@@ -36,9 +49,10 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--sample", type=float, default=0.10)
     build.add_argument("--out", default="data/panel.npz")
 
-    evaluate = sub.add_parser("evaluate")
-    evaluate.add_argument("raw")
-    evaluate.add_argument("--out", default="eval/")
+    ev = sub.add_parser("evaluate", epilog=EVALUATE_EPILOG)
+    ev.add_argument("raw")
+    ev.add_argument("--sample", type=float, default=0.10)
+    ev.add_argument("--out", default="eval/")
 
     plan = sub.add_parser("plan")
     plan.add_argument("panel")
@@ -46,8 +60,9 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--plan-sample", type=float, default=0.05)
     plan.add_argument("--out", default="plan/")
 
-    reproduce = sub.add_parser("reproduce")
+    reproduce = sub.add_parser("reproduce", epilog=REPRODUCE_EPILOG)
     reproduce.add_argument("--quick", action="store_true")
+    reproduce.add_argument("--examples", default="examples")
     return parser
 
 
@@ -120,11 +135,120 @@ def run_build(
     return YEAR_DROPPED if result.dropped else 0
 
 
+def summary_lines(block: dict[str, Any]) -> list[str]:
+    origin = str(max(block["settings"]["origins"]))
+    base = block["baselines"]["windows"][origin]
+    chain = block["chain"]["windows"][origin]
+    models = {**base["models"], **chain["models"]}
+    c = base["counts"]
+    first = int(origin) + 1
+    lines = [
+        f"window {first} to {first + 2}: {c['n_test']} test transitions,"
+        f" {c['n_work']} work-flagged ({c['work_share']:.1%}) left out of the main rows"
+    ]
+    for name in evaluate.MODEL_NAMES:
+        m = models[name]["main"]
+        lines.append(
+            f"{name:<12} n {m['n']} log loss {m['log_loss']:.4f} rps {m['rps']:.5f}"
+            f" accuracy {m['accuracy']:.4f}"
+        )
+    for against in evaluate.BASELINES:
+        d = chain["bootstrap"]["vs"][against]["cohort"]["log_loss"]
+        lines.append(
+            f"cohort minus {against}, log loss: {d['estimate']:.4f}"
+            f" (95% interval {d['lower']:.4f} to {d['upper']:.4f})"
+        )
+    for year, res in block["chain"]["multistep"].items():
+        row = res["rows"]["all"]
+        lines.append(
+            f"multi-step origin {year}: n {row['n']}, poor {row['n_poor']},"
+            f" brier {row['brier']:.4f}"
+        )
+    return lines
+
+
+def run_evaluate(
+    raw: str,
+    sample: float,
+    out: str,
+    sources: dict[int, fetch.Source] | None = None,
+) -> int:
+    try:
+        panel.check_sample(sample)
+        zips = find_zips(Path(raw))
+        target = Path(out)
+        hashes = {y: fetch.verify_file(y, p, sources) for y, p in zips.items()}
+        result = nbi.apply_gate([fetch.gate_file(y, p) for y, p in zips.items()])
+        print(result.summary())
+        if not result.kept:
+            raise fetch.FetchError(
+                "no year passed the layout gate. Run bridgeplan fetch again."
+            )
+        zips = {y: zips[y] for y in result.kept}
+        built = columnar.build_panel(zips, sample)
+        need = max(measured.FULL_SETTINGS.origins) + evaluate.HORIZON
+        if len(built) == 0 or int(built.year.max()) < need:
+            raise measured.MeasuredError(
+                f"the panel has no inspections in {need}."
+                " Run bridgeplan fetch for 2000 to 2025 first."
+            )
+        block = measured.compute(built, measured.FULL_SETTINGS)
+        block["inputs"] = {
+            "sample": sample,
+            "years": sorted(zips),
+            "sha256": {str(y): hashes[y] for y in sorted(zips)},
+        }
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "results.json").write_text(measured.dump(block), encoding="ascii")
+    except (fetch.FetchError, measured.MeasuredError, ValueError) as e:
+        print(f"bridgeplan evaluate: {e}", file=sys.stderr)
+        return EVALUATE_ERROR
+    except OSError as e:
+        print(
+            f"bridgeplan evaluate: {e}. Run bridgeplan evaluate again.",
+            file=sys.stderr,
+        )
+        return EVALUATE_ERROR
+    for line in summary_lines(block):
+        print(line)
+    print(f"wrote {target / 'results.json'}")
+    return YEAR_DROPPED if result.dropped else 0
+
+
+def run_reproduce(quick: bool, examples: str) -> int:
+    if not quick:
+        print(
+            "bridgeplan reproduce: the full run is not built yet. Use --quick.",
+            file=sys.stderr,
+        )
+        return NOT_BUILT
+    try:
+        expected = measured.load_packaged()
+        problems = measured.compare_blocks(expected, measured.ci_block(Path(examples)))
+    except (measured.MeasuredError, OSError) as e:
+        print(f"bridgeplan reproduce: {e}", file=sys.stderr)
+        return REPRODUCE_FAILED
+    for p in problems[:MAX_PROBLEMS]:
+        print(f"bridgeplan reproduce: {p}", file=sys.stderr)
+    if problems:
+        print(
+            f"bridgeplan reproduce: {len(problems)} values differ from measured.json",
+            file=sys.stderr,
+        )
+        return REPRODUCE_FAILED
+    print("measured.json matches the examples run")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "fetch":
         return run_fetch(args.years, args.out)
     if args.command == "build":
         return run_build(args.raw, args.sample, args.out)
+    if args.command == "evaluate":
+        return run_evaluate(args.raw, args.sample, args.out)
+    if args.command == "reproduce":
+        return run_reproduce(args.quick, args.examples)
     print(f"bridgeplan {args.command}: not built yet", file=sys.stderr)
     return NOT_BUILT
