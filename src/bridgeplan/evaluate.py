@@ -13,12 +13,16 @@ from bridgeplan.markov import (
     fit_persistence,
 )
 from bridgeplan.types import (
+    MAX_GAP_YEARS,
     BoolArray,
     FloatArray,
     IntArray,
     Transitions,
     gap_years,
 )
+
+MIN_MONTHS = 6
+MAX_MONTHS = 12 * MAX_GAP_YEARS + 5
 
 ORIGINS = (2016, 2019, 2022)
 HORIZON = 3
@@ -74,9 +78,18 @@ def time_guard(split: Split) -> None:
 
 
 def item91_gap(tr: Transitions) -> IntArray:
+    """Years from Item 91 months: under 6 is 1, over 53 is 4, 0 or less is 0."""
     out = np.zeros(len(tr), dtype=np.int64)
     for i, months in enumerate(tr.frequency.tolist()):
-        out[i] = gap_years(months) or 0
+        if months <= 0:
+            continue
+        out[i] = gap_years(months) or (1 if months < MIN_MONTHS else MAX_GAP_YEARS)
+    return out
+
+
+def item91_clamped(tr: Transitions) -> BoolArray:
+    months = tr.frequency
+    out: BoolArray = (months > 0) & ((months < MIN_MONTHS) | (months > MAX_MONTHS))
     return out
 
 
@@ -120,6 +133,7 @@ class WindowResult:
     last_year: int
     n_test: int
     n_item91_dropped: int
+    n_item91_clamped: int
     n_gap_differs: int
     n_work: int
     work_share: float
@@ -145,7 +159,6 @@ def fit_models(
 def score_model(
     name: str, model: Forecaster, test: Transitions, gap: IntArray, rows: BoolArray
 ) -> ModelScores:
-    # rows: test rows with a usable Item 91 gap
     p = model.predict_proba(test, gap)
     p_real = model.predict_proba(test, test.gap)
     y = test.end_rating
@@ -187,6 +200,7 @@ def evaluate_origin(
         last_year=origin + HORIZON,
         n_test=int(rows.sum()),
         n_item91_dropped=int((~rows).sum()),
+        n_item91_clamped=int(item91_clamped(test).sum()),
         n_gap_differs=int((rows & (gap != test.gap)).sum()),
         n_work=n_work,
         work_share=n_work / int(rows.sum()),

@@ -156,3 +156,50 @@ def test_auc_and_ece_ranges(data: list[tuple[float, bool]]) -> None:
         a = metrics.auc(score, y)
         assert 0 <= a <= 1
         assert metrics.auc(-score, y) == pytest.approx(1 - a)
+
+
+def test_log_floor_value() -> None:
+    got = metrics.log_loss(np.array([[1.0, 0.0]]), np.array([1]))
+    assert got == pytest.approx(-np.log(1e-15))
+
+
+def test_ece_weights_bins_by_size() -> None:
+    p = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7])
+    y = np.array([0, 0, 1, 1, 0, 1, 1])
+    assert metrics.ece(p, y, bins=3) == pytest.approx(1.2 / 7)
+
+
+def test_top_share_ceil_and_epsilon() -> None:
+    score = np.arange(15, 0, -1, dtype=float)
+    y = np.zeros(15, dtype=int)
+    y[1] = 1
+    assert metrics.top_share_capture(score, y, 0.1) == 1.0
+    score = np.arange(30, 0, -1, dtype=float)
+    y = np.zeros(30, dtype=int)
+    y[2] = 1
+    assert metrics.top_share_capture(score, y, 0.1) == 1.0
+    y = np.zeros(30, dtype=int)
+    y[3] = 1
+    assert metrics.top_share_capture(score, y, 0.1) == 0.0
+
+
+def test_rejects_non_finite_and_bad_probabilities() -> None:
+    y = np.array([0])
+    with pytest.raises(ValueError, match="finite"):
+        metrics.log_loss(np.array([[np.nan, 1.0]]), y)
+    with pytest.raises(ValueError, match="finite"):
+        metrics.auc(np.array([np.inf, 0.0]), np.array([1, 0]))
+    with pytest.raises(ValueError, match="0 to 1"):
+        metrics.brier(np.array([[1.5, -0.5]]), y)
+    with pytest.raises(ValueError, match="sum to 1"):
+        metrics.brier(np.array([[0.5, 0.4]]), y)
+    with pytest.raises(ValueError, match="0 to 1"):
+        metrics.brier_binary(np.array([1.2]), np.array([1]))
+    with pytest.raises(ValueError, match="n values"):
+        metrics.brier(np.array([[0.5, 0.5]]), np.array([[0]]))
+    with pytest.raises(ValueError, match="1-d"):
+        metrics.auc(np.array([0.1, 0.2]), np.array([[0, 1]]))
+
+
+def test_auc_accepts_scores_outside_unit_interval() -> None:
+    assert metrics.auc(np.array([-5.0, 7.0]), np.array([0, 1])) == 1.0

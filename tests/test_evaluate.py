@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from bridgeplan import evaluate
-from bridgeplan.cohorts import fit_cohorts
+from bridgeplan.cohorts import KappaResult, fit_cohorts, tune_kappa
 from bridgeplan.markov import fit_chain, fit_empirical, fit_persistence
 from bridgeplan.types import Transitions
 from eval_helpers import make_years
@@ -95,7 +95,15 @@ def test_item91_gap_mapping() -> None:
         make_tr([5] * 6, [5] * 6, [1] * 6),
         frequency=np.array([0, 5, 6, 24, 53, 54]),
     )
-    assert evaluate.item91_gap(tr).tolist() == [0, 0, 1, 2, 4, 0]
+    assert evaluate.item91_gap(tr).tolist() == [0, 1, 1, 2, 4, 4]
+    assert evaluate.item91_clamped(tr).tolist() == [
+        False,
+        True,
+        False,
+        False,
+        False,
+        True,
+    ]
 
 
 def test_evaluate_origin_counts_and_shapes() -> None:
@@ -105,6 +113,7 @@ def test_evaluate_origin_counts_and_shapes() -> None:
     assert (res.first_year, res.last_year) == (2017, 2019)
     assert res.n_test + res.n_item91_dropped == len(test)
     assert res.n_item91_dropped == int((test.frequency == 0).sum())
+    assert res.n_item91_clamped == 0
     assert res.n_work == int((test.work & (test.frequency > 0)).sum())
     assert res.work_share == pytest.approx(res.n_work / res.n_test)
     assert res.n_gap_differs == 0
@@ -121,18 +130,44 @@ def test_scores_match_direct_model_calls() -> None:
     tr = make_years()
     res = evaluate.evaluate_origin(tr, 2016, KAPPAS)
     s = evaluate.split_origin(tr, 2016)
+    kappa, models = evaluate.fit_models(s, KAPPAS)
+    assert kappa == tune_kappa(s.inner, s.valid, kappas=KAPPAS).best
+    direct = {
+        "persistence": fit_persistence(s.train),
+        "empirical": fit_empirical(s.train),
+        "pooled": fit_chain(s.train),
+        "cohort": fit_cohorts(s.train, kappa=kappa),
+    }
     gap = evaluate.item91_gap(s.test)
+    for name, model in direct.items():
+        want = model.predict_proba(s.test, gap)
+        assert np.array_equal(models[name].predict_proba(s.test, gap), want), name
     keep = (gap > 0) & ~s.test.work
-    direct = fit_persistence(s.train).predict_proba(s.test, gap)[keep]
-    want = evaluate.score_rows(direct, s.test.end_rating[keep])
-    assert res.models[0].main == want
-    pooled = fit_chain(s.train)
-    p = pooled.predict_proba(s.test, gap)[keep]
-    assert res.models[2].main.accuracy == pytest.approx(
-        float((p.argmax(axis=1) == s.test.end_rating[keep]).mean())
-    )
-    assert fit_empirical(s.train) is not None
-    assert fit_cohorts(s.train, kappa=res.kappa) is not None
+    p = direct["persistence"].predict_proba(s.test, gap)[keep]
+    assert res.models[0].main == evaluate.score_rows(p, s.test.end_rating[keep])
+
+
+def test_clamped_gaps_are_counted_and_scored() -> None:
+    tr = make_years()
+    odd = replace(tr, frequency=np.where(tr.frequency > 0, 3, 0))
+    res = evaluate.evaluate_origin(odd, 2016, KAPPAS)
+    assert res.n_item91_clamped == res.n_test
+    assert set(res.models[0].by_gap) == {1}
+
+
+def test_all_work_flagged_means_no_test_rows() -> None:
+    tr = make_years()
+    flagged = replace(tr, work=np.ones(len(tr), dtype=np.bool_))
+    with pytest.raises(ValueError, match="no test rows"):
+        evaluate.evaluate_origin(flagged, 2016, KAPPAS)
+
+
+def test_split_origin_runs_the_time_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[evaluate.Split] = []
+    monkeypatch.setattr(evaluate, "time_guard", seen.append)
+    evaluate.split_origin(make_years(), 2016)
+    assert len(seen) == 1
+    assert seen[0].origin == 2016
 
 
 def test_realized_gap_row_differs_when_gaps_differ() -> None:
@@ -143,6 +178,7 @@ def test_realized_gap_row_differs_when_gaps_differ() -> None:
     pers = res.models[0]
     assert pers.main != pers.realized_gap
     assert set(pers.by_gap) == {2}
+    assert pers.by_gap[2].n == pers.main.n
 
 
 def test_evaluate_all_uses_three_origins() -> None:
@@ -173,3 +209,19 @@ def test_only_evaluate_reads_metrics_and_nobody_imports_evaluate() -> None:
             continue
         for imported in imports_of(path):
             assert "evaluate" not in imported.split("."), (path.name, imported)
+
+
+def test_kappa_is_tuned_on_inner_and_tuning_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    s = evaluate.split_origin(make_years(), 2016)
+    calls: list[tuple[Transitions, Transitions]] = []
+
+    def spy(train: Transitions, valid: Transitions, **kw: Any) -> KappaResult:
+        calls.append((train, valid))
+        return tune_kappa(train, valid, **kw)
+
+    monkeypatch.setattr(evaluate, "tune_kappa", spy)
+    evaluate.fit_models(s, KAPPAS)
+    assert calls[0][0] is s.inner
+    assert calls[0][1] is s.valid

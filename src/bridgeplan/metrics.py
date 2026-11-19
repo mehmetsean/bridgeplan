@@ -13,20 +13,35 @@ class Bin(NamedTuple):
     mean_obs: float
 
 
+SUM_TOL = 1e-6
+
+
 def check_multi(p: FloatArray, y: IntArray) -> None:
-    if p.ndim != 2 or len(p) != len(y):
+    """Reject bad input: p is (n, k), finite, in [0, 1], rows sum to 1."""
+    if p.ndim != 2 or y.ndim != 1 or len(p) != len(y):
         raise ValueError("p must be (n, k) and y must have n values")
     if len(y) == 0:
         raise ValueError("no rows to score")
+    if not np.isfinite(p).all():
+        raise ValueError("p must be finite")
+    if p.min() < 0 or p.max() > 1:
+        raise ValueError("p must be in 0 to 1")
+    if np.abs(p.sum(axis=1) - 1).max() > SUM_TOL:
+        raise ValueError("each row of p must sum to 1")
     if y.min() < 0 or y.max() >= p.shape[1]:
         raise ValueError("y must be in 0 to k - 1")
 
 
-def check_binary(p: FloatArray, y: BoolArray | IntArray) -> None:
-    if p.ndim != 1 or len(p) != len(y):
+def check_binary(p: FloatArray, y: BoolArray | IntArray, prob: bool = True) -> None:
+    """Reject bad input: 1-d, finite, and in [0, 1] when prob is true."""
+    if p.ndim != 1 or y.ndim != 1 or len(p) != len(y):
         raise ValueError("p and y must be 1-d with the same length")
     if len(y) == 0:
         raise ValueError("no rows to score")
+    if not np.isfinite(p).all():
+        raise ValueError("p must be finite")
+    if prob and (p.min() < 0 or p.max() > 1):
+        raise ValueError("p must be in 0 to 1")
 
 
 def hit(p: FloatArray, y: IntArray) -> FloatArray:
@@ -115,7 +130,7 @@ def ranks(x: FloatArray) -> FloatArray:
 
 
 def auc(score: FloatArray, y: BoolArray | IntArray) -> float:
-    check_binary(score, y)
+    check_binary(score, y, prob=False)
     pos = y.astype(bool)
     n_pos = int(pos.sum())
     n_neg = len(y) - n_pos
@@ -128,7 +143,7 @@ def auc(score: FloatArray, y: BoolArray | IntArray) -> float:
 def top_share_capture(
     score: FloatArray, y: BoolArray | IntArray, top: float = 0.1
 ) -> float:
-    check_binary(score, y)
+    check_binary(score, y, prob=False)
     if not 0 < top <= 1:
         raise ValueError("top must be above 0 and at most 1")
     pos = y.astype(bool)
