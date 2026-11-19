@@ -20,10 +20,12 @@ ADR 5 chose a yearly chain fitted by EM across gaps. This record covers the firs
 - Per-gap empirical: counts plus alpha = 0.1 on all 100 cells, row normalized. It has no yearly structure.
 - Pooled chain: allowed cells are j <= i + 1, rating 0 is absorbing. Transitions that start at 0 and leave it are dropped and counted (`n_left_zero`). Observed transitions whose cell has zero probability under the structure (for example a 2-step rise in one year) get weight 0 in the E-step and are counted (`n_zero_prob`).
 - E-step and M-step as in the spec: W_g = N_g / P^g, E_g = P * sum over r of (P^r)^T W_g (P^(g-1-r))^T, then add alpha on allowed cells and normalize rows.
-- Objective: log-likelihood plus alpha times the sum of log P on allowed cells. The M-step with alpha is the exact maximizer of this objective, so it never falls (up to rounding). The stop rule (relative gain below 1e-10, or 5,000 steps) and the choice of the best start use this objective. The model also reports the plain log-likelihood.
+- Objective: log-likelihood plus alpha times the sum of log P on allowed cells. The M-step is the EM update for this objective. tests/test_markov_properties.py checks that the objective does not fall between steps. The stop rule (relative gain below 1e-10, or 5,000 steps) and the choice of the best start use this objective. The model also reports the plain log-likelihood.
 - Starts: smoothed 1-year rows where 1-year data exists, else 0.95 stay and 0.05 down; uniform over allowed moves; a seeded random start. The 0.95/0.05 start gets 1e-6 on the other allowed cells, so the objective is finite at step 0. The largest cell difference between the three final matrices is reported (`start_diff`).
 - `MarkovModel` is a frozen dataclass in `types.py` and has its own `predict_proba`, using matrix powers of the yearly matrix.
-- Only numpy is used.
+- The model code uses only numpy and the standard library.
+
+- Inputs: alpha must be above 0 and ratings must be 0 to 9, otherwise ValueError. Gaps above 4 or below 1 are clipped to 1..4 when forecasting.
 
 ## Complexity
 
