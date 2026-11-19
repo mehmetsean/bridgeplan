@@ -120,7 +120,8 @@ lower = st.lists(
 
 def lower_chain(raw: list[list[float]]) -> FloatArray:
     p: FloatArray = np.tril(np.array(raw))
-    return p / p.sum(axis=1, keepdims=True)
+    out: FloatArray = p / p.sum(axis=1, keepdims=True)
+    return out
 
 
 @settings(max_examples=30, deadline=None)

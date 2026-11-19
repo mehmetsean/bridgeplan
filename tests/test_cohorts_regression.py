@@ -2,15 +2,16 @@ import numpy as np
 
 from bridgeplan.cohorts import fit_cohorts
 from bridgeplan.markov import allowed_cells
-from bridgeplan.types import CohortSpec
+from bridgeplan.types import CohortSpec, FloatArray
 from markov_helpers import make_cohort_tr
 
 # only 1-year gaps, so the MAP estimate has a closed form
 
 
-def closed_form(counts: np.ndarray, prior: np.ndarray, kappa: float) -> np.ndarray:
+def closed_form(counts: FloatArray, prior: FloatArray, kappa: float) -> FloatArray:
     total = np.where(allowed_cells(), counts + 0.1 + kappa * prior, 0.0)
-    return total / total.sum(axis=1, keepdims=True)
+    out: FloatArray = total / total.sum(axis=1, keepdims=True)
+    return out
 
 
 def test_one_year_cohort_matches_the_closed_form() -> None:
