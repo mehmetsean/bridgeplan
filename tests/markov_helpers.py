@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from bridgeplan.types import Counts, Transitions
+from bridgeplan.types import STATE_TYPE, Counts, Transitions
 
 
 def make_tr(
@@ -30,6 +30,11 @@ def make_tr(
         year_built=zeros,
         frequency=zeros,
         work=flags,
+        new_built=zeros.astype(np.bool_),
+        new_reconstructed=zeros.astype(np.bool_),
+        deck_area=np.zeros(m),
+        nhs=zeros,
+        state=np.full(m, b"011", dtype=STATE_TYPE),
         counts=Counts({}),
     )
 

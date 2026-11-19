@@ -154,6 +154,11 @@ class Transitions:
     year_built: IntArray
     frequency: IntArray
     work: BoolArray
+    new_built: BoolArray
+    new_reconstructed: BoolArray
+    deck_area: FloatArray
+    nhs: IntArray
+    state: TextArray
     counts: Counts
 
     def __len__(self) -> int:
@@ -192,6 +197,9 @@ class BridgeTable:
     material: IntArray
     year_built: IntArray
     year: IntArray
+    deck_area: FloatArray | None = None
+    nhs: IntArray | None = None
+    state: TextArray | None = None
 
     def __len__(self) -> int:
         return len(self.rating)
@@ -204,6 +212,9 @@ def table_of(tr: Transitions) -> BridgeTable:
         material=tr.material,
         year_built=tr.year_built,
         year=tr.start_year,
+        deck_area=tr.deck_area,
+        nhs=tr.nhs,
+        state=tr.state,
     )
 
 
