@@ -4,13 +4,13 @@ Status: Accepted
 
 ## Context
 
-The spec asks for an examples/ folder with a 0.25 percent hash sample of bridges, under 3 MB, that a reader can open without downloading 26 zips (about 1.3 GB). The raw files are not committed (ADR 2). CI has no raw files either.
+The spec asks for an examples/ folder with a 0.25 percent hash sample of bridges, under 3 MB, that a reader can open without downloading 26 zips (about 1.36 GB). The raw files are not committed (ADR 2). CI has no raw files either.
 
 ## Options
 
 - Commit the sample and nothing else. A reader cannot tell which source it came from or whether it was edited.
 - Commit the sample and a manifest, and let CI check the manifest against the files and the pins in sources.json. No download in CI. Chosen.
-- Rebuild the sample in CI from the raw files. It proves the most but needs 1.3 GB of download on every run, so no.
+- Rebuild the sample in CI from the raw files. It proves the most but needs 1.36 GB of download on every run, so no.
 
 ## Decision
 
