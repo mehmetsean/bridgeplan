@@ -1,7 +1,8 @@
 """Print rows and bytes per row of a panel build, measured with tracemalloc.
 
-Usage: python scripts/panel_memory.py folder years sample
+Usage: python scripts/panel_memory.py folder years sample [rows|columns]
 Example: python scripts/panel_memory.py data/raw 2024 1.0
+The build is columns (default) or rows, the reference path.
 Each zip is checked against its pinned sha256 first. Only aggregate numbers print.
 """
 
@@ -9,15 +10,17 @@ import sys
 import tracemalloc
 from pathlib import Path
 
-from bridgeplan import fetch, panel
+from bridgeplan import columnar, fetch, panel
+
+METHODS = {"rows": panel.build_panel, "columns": columnar.build_panel}
 
 
 def main(argv: list[str], sources: dict[int, fetch.Source] | None = None) -> int:
-    if len(argv) != 4 or argv[1] in ("-h", "--help"):
+    if len(argv) not in (4, 5) or argv[1] in ("-h", "--help"):
         print(__doc__)
         return 0
     try:
-        return run(Path(argv[1]), argv[2], argv[3], sources)
+        return run(Path(argv[1]), argv[2], argv[3], argv[4:], sources)
     except (fetch.FetchError, ValueError, OSError) as e:
         print(f"panel_memory: {e}", file=sys.stderr)
         return 1
@@ -27,10 +30,16 @@ def run(
     folder: Path,
     years_text: str,
     sample_text: str,
+    rest: list[str],
     sources: dict[int, fetch.Source] | None,
 ) -> int:
     years = fetch.parse_years(years_text)
     sample = float(sample_text)
+    method = rest[0] if rest else "columns"
+    if method not in METHODS:
+        raise ValueError(
+            f"build must be rows or columns, got {method!r}. Pass rows or columns."
+        )
     raw = {y: folder / f"{y}.zip" for y in years}
     missing = [str(p) for p in raw.values() if not p.is_file()]
     if missing:
@@ -43,7 +52,7 @@ def run(
         fetch.verify_file(year, path, sources)
     tracemalloc.start()
     try:
-        result = panel.build_panel(raw, sample)
+        result = METHODS[method](raw, sample)
         kept, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()

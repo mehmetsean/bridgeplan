@@ -7,7 +7,7 @@ transitions are O(M) with array operations. Memory is O(M).
 
 import hashlib
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, MutableMapping
+from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
 from typing import NamedTuple
@@ -16,10 +16,14 @@ import numpy as np
 
 from bridgeplan import fetch, nbi
 from bridgeplan.types import (
-    BridgeKey,
+    NARROW,
+    STATE_TYPE,
+    STRUCTURE_TYPE,
     Counts,
     IntArray,
     Panel,
+    SmallArray,
+    TextArray,
     Transitions,
 )
 
@@ -77,6 +81,8 @@ def key_hash(state: str, structure: str) -> int:
 
 
 def in_sample(state: str, structure: str, rate: float) -> bool:
+    if rate >= 1:
+        return True
     return key_hash(state, structure) < int(rate * 2**64)
 
 
@@ -148,28 +154,20 @@ def merge(
     latest[key] = row
 
 
-def drop_later_version(
-    record: nbi.Record,
-    year: int,
-    latest: MutableMapping[RowKey, Row],
-    counts: YearCounts,
-) -> None:
-    parsed = nbi.parse_mmyy(record.inspection)
-    if parsed is None:
-        return
-    when = resolve_year(parsed[1], year) * 12 + parsed[0]
-    old = latest.get((record.state, record.structure, when))
-    if old is not None and old.file_year < year:
-        counts[year]["later_version_dropped"] += 1
+class Scanned(NamedTuple):
+    state: str
+    structure: str
+    when: int
+    row: Row | None
 
 
-def read_year(
+def scan_year(
     year: int,
     lines: Iterable[bytes],
     sample: float,
-    latest: MutableMapping[RowKey, Row],
     counts: YearCounts,
-) -> None:
+) -> Iterator[Scanned]:
+    """Yield rows."""
     c = counts[year]
     want = nbi.expected_length(year)
     for raw in lines:
@@ -190,7 +188,10 @@ def read_year(
         row = make_row(record, year)
         if isinstance(row, str):
             c[row] += 1
-            drop_later_version(record, year, latest, counts)
+            parsed = nbi.parse_mmyy(record.inspection)
+            if parsed is not None:
+                when = resolve_year(parsed[1], year) * 12 + parsed[0]
+                yield Scanned(record.state, record.structure, when, None)
             continue
         c["read"] += 1
         blanks = sum(1 for x in rating_fields(record) if x == "")
@@ -198,18 +199,62 @@ def read_year(
             c["blank_rating"] += blanks
         if len(line) != want:
             c["off_length_read"] += 1
-        key = (record.state, record.structure, row.year * 12 + row.month)
-        merge(latest, key, row, counts)
+        yield Scanned(record.state, record.structure, row.year * 12 + row.month, row)
 
 
-def _freeze(counts: YearCounts) -> Counts:
+def read_year(
+    year: int,
+    lines: Iterable[bytes],
+    sample: float,
+    latest: MutableMapping[RowKey, Row],
+    counts: YearCounts,
+) -> None:
+    for item in scan_year(year, lines, sample, counts):
+        key = (item.state, item.structure, item.when)
+        if item.row is None:
+            old = latest.get(key)
+            if old is not None and old.file_year < year:
+                counts[year]["later_version_dropped"] += 1
+        else:
+            merge(latest, key, item.row, counts)
+
+
+def freeze(counts: YearCounts) -> Counts:
     return Counts({y: dict(c) for y, c in sorted(counts.items())})
 
 
-def _empty(sample: float, max_file_year: int | None, counts: Counts) -> Panel:
-    z: IntArray = np.zeros(0, dtype=np.int64)
+def key_arrays(names: Iterable[tuple[str, str]]) -> tuple[TextArray, TextArray]:
+    pairs = [(s.encode("latin-1"), t.encode("latin-1")) for s, t in names]
+    states = np.array([s for s, _ in pairs], dtype=STATE_TYPE)
+    structures = np.array([t for _, t in pairs], dtype=STRUCTURE_TYPE)
+    return states, structures
+
+
+def empty_panel(sample: float, max_file_year: int | None, counts: Counts) -> Panel:
+    return from_columns(
+        [],
+        {name: np.zeros(0, dtype=t) for name, t in NARROW.items()},
+        counts,
+        sample,
+        max_file_year,
+    )
+
+
+def from_columns(
+    names: Iterable[tuple[str, str]],
+    columns: dict[str, SmallArray],
+    counts: Counts,
+    sample: float,
+    max_file_year: int | None,
+) -> Panel:
+    states, structures = key_arrays(names)
     return Panel(
-        (), z, z, z, z, z, z, z, z, z, z, z, z, z, z, counts, sample, max_file_year
+        key_state=states,
+        key_structure=structures,
+        counts=counts,
+        sample=sample,
+        max_file_year=max_file_year,
+        **columns,
     )
 
 
@@ -221,7 +266,7 @@ def panel_from_rows(
 ) -> Panel:
     """Build the arrays and clear latest to keep peak memory low."""
     if not latest:
-        return _empty(sample, max_file_year, counts)
+        return empty_panel(sample, max_file_year, counts)
     order = sorted(latest)
     rows = [latest[k] for k in order]
     latest.clear()
@@ -232,32 +277,27 @@ def panel_from_rows(
             names.append((k[0], k[1]))
         ids.append(len(names) - 1)
     del order
-    bridge = np.array(ids, dtype=np.int64)
+    columns: dict[str, SmallArray] = {"bridge": np.array(ids, dtype=NARROW["bridge"])}
     del ids
     table = np.array(rows, dtype=np.int64)
     del rows
-    col = {name: table[:, i].copy() for i, name in enumerate(Row._fields)}
+    for i, name in enumerate(Row._fields):
+        if name in NARROW:
+            columns[name] = table[:, i].astype(NARROW[name])
     del table
-    return Panel(
-        keys=tuple(BridgeKey(s, t) for s, t in names),
-        bridge=bridge,
-        year=col["year"],
-        month=col["month"],
-        rating=col["rating"],
-        culvert=col["culvert"],
-        year_built=col["year_built"],
-        reconstructed=col["reconstructed"],
-        frequency=col["frequency"],
-        material=col["material"],
-        length=col["length"],
-        deck_width=col["deck_width"],
-        approach_width=col["approach_width"],
-        nhs=col["nhs"],
-        file_year=col["file_year"],
-        counts=counts,
-        sample=sample,
-        max_file_year=max_file_year,
-    )
+    return from_columns(names, columns, counts, sample, max_file_year)
+
+
+def check_sample(sample: float) -> None:
+    if not 0 < sample <= 1:
+        raise ValueError(
+            f"sample must be above 0 and at most 1, got {sample}."
+            " Use a value such as 0.1 for 10 percent of bridges."
+        )
+
+
+def pick_years(raw: Mapping[int, Path], max_file_year: int | None) -> list[int]:
+    return sorted(y for y in raw if max_file_year is None or y <= max_file_year)
 
 
 def build_panel(
@@ -272,23 +312,23 @@ def build_panel(
     that do not come through scripts/panel_counts.py should run
     fetch.verify_file on each zip first.
     """
-    if not 0 < sample <= 1:
-        raise ValueError(
-            f"sample must be above 0 and at most 1, got {sample}."
-            " Use a value such as 0.1 for 10 percent of bridges."
-        )
-    years = sorted(y for y in raw if max_file_year is None or y <= max_file_year)
+    check_sample(sample)
+    years = pick_years(raw, max_file_year)
     latest: dict[RowKey, Row] = {}
     counts: YearCounts = defaultdict(Counter)
     for year in years:
         read_year(year, fetch.read_lines(raw[year]), sample, latest, counts)
-    return panel_from_rows(latest, _freeze(counts), sample, max_file_year)
+    return panel_from_rows(latest, freeze(counts), sample, max_file_year)
 
 
-def _tally(counts: YearCounts, reason: str, years: IntArray) -> None:
+def tally(counts: YearCounts, reason: str, years: SmallArray) -> None:
     values, sizes = np.unique(years, return_counts=True)
     for y, n in zip(values.tolist(), sizes.tolist(), strict=True):
         counts[y][reason] += n
+
+
+def wide(column: SmallArray) -> IntArray:
+    return column.astype(np.int64)
 
 
 def transitions(panel: Panel, rule: str = "main") -> Transitions:
@@ -300,13 +340,14 @@ def transitions(panel: Panel, rule: str = "main") -> Transitions:
     counts: YearCounts = defaultdict(Counter)
     start = np.flatnonzero(panel.bridge[1:] == panel.bridge[:-1])
     end = start + 1
-    _tally(counts, "pairs", panel.year[end])
-    months = panel.months()[end] - panel.months()[start]
+    tally(counts, "pairs", panel.year[end])
+    all_months = panel.months()
+    months = all_months[end] - all_months[start]
     ok = (months >= MIN_GAP_MONTHS) & (months <= MAX_GAP_MONTHS)
-    _tally(counts, "gap_dropped", panel.year[end][~ok])
+    tally(counts, "gap_dropped", panel.year[end][~ok])
     start, end, months = start[ok], end[ok], months[ok]
     gap = (months - MIN_GAP_MONTHS) // 12 + 1
-    rise = panel.rating[end] - panel.rating[start]
+    rise = wide(panel.rating[end]) - wide(panel.rating[start])
     items = (panel.year_built[end] != panel.year_built[start]) | (
         panel.reconstructed[end] != panel.reconstructed[start]
     )
@@ -318,21 +359,21 @@ def transitions(panel: Panel, rule: str = "main") -> Transitions:
         work = items
     out = Transitions(
         rule=rule,
-        bridge=panel.bridge[start],
-        start_rating=panel.rating[start],
-        end_rating=panel.rating[end],
+        bridge=wide(panel.bridge[start]),
+        start_rating=wide(panel.rating[start]),
+        end_rating=wide(panel.rating[end]),
         gap=gap,
-        start_year=panel.year[start],
-        end_year=panel.year[end],
-        culvert=panel.culvert[start],
-        material=panel.material[start],
-        year_built=panel.year_built[start],
-        frequency=panel.frequency[start],
+        start_year=wide(panel.year[start]),
+        end_year=wide(panel.year[end]),
+        culvert=wide(panel.culvert[start]),
+        material=wide(panel.material[start]),
+        year_built=wide(panel.year_built[start]),
+        frequency=wide(panel.frequency[start]),
         work=work,
         counts=Counts({}),
     )
-    _tally(counts, "from_zero_leaving", out.end_year[out.leaves_zero])
-    _tally(counts, "work_flagged", out.end_year[work])
-    _tally(counts, "gap_ok", out.end_year)
+    tally(counts, "from_zero_leaving", out.end_year[out.leaves_zero])
+    tally(counts, "work_flagged", out.end_year[work])
+    tally(counts, "gap_ok", out.end_year)
     frozen = Counts({y: dict(c) for y, c in sorted(counts.items())})
     return replace(out, counts=frozen)

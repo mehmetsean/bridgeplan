@@ -7,7 +7,15 @@ import pytest
 
 from bridgeplan import panel
 from bridgeplan.panel import Row, RowKey, YearCounts
-from bridgeplan.types import BridgeKey, Counts, Panel, class_of, gap_years
+from bridgeplan.types import (
+    NARROW,
+    STATE_TYPE,
+    BridgeKey,
+    Counts,
+    Panel,
+    class_of,
+    gap_years,
+)
 from nbi_fixtures import bridge_line, make_line, write_zip
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "bridgeplan"
@@ -436,7 +444,24 @@ def test_gap_helper_matches_types() -> None:
 
 def test_numpy_dtypes(tmp_path: Path) -> None:
     pn = mixed_panel(tmp_path)
-    assert pn.rating.dtype == np.int64
+    for name, dtype in NARROW.items():
+        assert getattr(pn, name).dtype == dtype
+    assert pn.key_state.dtype == STATE_TYPE
+    tr = panel.transitions(pn)
+    assert tr.start_rating.dtype == np.int64
+    assert tr.gap.dtype == np.int64
+    assert pn.months().dtype == np.int64
+
+
+def test_narrow_widths_add_up_to_27_bytes() -> None:
+    assert sum(t.itemsize for t in NARROW.values()) == 27
+
+
+def test_month_arithmetic_does_not_overflow_int16() -> None:
+    latest, _ = read(2025, [bridge_line("1", "1225")])
+    pn = panel.panel_from_rows(latest, Counts({}), 1.0, None)
+    assert pn.year.dtype == np.int16
+    assert int(pn.months()[0]) == 2025 * 12 + 12
 
 
 def test_not_sampled_counted() -> None:

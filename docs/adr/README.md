@@ -11,3 +11,4 @@
 - [0009 Aggregates only on public pages](0009-aggregates-only-on-public-pages.md)
 - [0010 Fetch exit codes](0010-fetch-exit-codes.md)
 - [0011 Panel dedup and transition rules](0011-panel-dedup-and-transition-rules.md)
+- [0012 Columnar panel build and the npz cache](0012-columnar-panel-build-and-npz-cache.md)

@@ -3,10 +3,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from bridgeplan import fetch, nbi
+from bridgeplan import cache, columnar, fetch, nbi, panel
 
 NOT_BUILT = 2
 FETCH_ERROR = 1
+BUILD_ERROR = 1
 YEAR_DROPPED = 3
 FETCH_EPILOG = (
     "exit codes: 0 all years downloaded and passed the layout gate, "
@@ -64,9 +65,66 @@ def run_fetch(years_text: str, out: str) -> int:
     return YEAR_DROPPED if result.dropped else 0
 
 
+def find_zips(folder: Path) -> dict[int, Path]:
+    if not folder.is_dir():
+        raise fetch.FetchError(
+            f"folder {folder} does not exist. Run bridgeplan fetch first."
+        )
+    found = {}
+    for year in range(fetch.FIRST_YEAR, fetch.LAST_YEAR + 1):
+        path = folder / f"{year}.zip"
+        if path.is_file():
+            found[year] = path
+    if not found:
+        raise fetch.FetchError(
+            f"no year zips like 2024.zip in {folder}. Run bridgeplan fetch first."
+        )
+    return found
+
+
+def run_build(
+    raw: str,
+    sample: float,
+    out: str,
+    sources: dict[int, fetch.Source] | None = None,
+) -> int:
+    try:
+        panel.check_sample(sample)
+        zips = find_zips(Path(raw))
+        target = Path(out)
+        cache.check_target(target, zips.values())
+        hashes = {y: fetch.verify_file(y, p, sources) for y, p in zips.items()}
+        result = nbi.apply_gate([fetch.gate_file(y, p) for y, p in zips.items()])
+        print(result.summary())
+        if not result.kept:
+            raise fetch.FetchError(
+                "no year passed the layout gate. Run bridgeplan fetch again."
+            )
+        zips = {y: zips[y] for y in result.kept}
+        built = columnar.build_panel(zips, sample)
+        cache.save_panel(built, target, {y: hashes[y] for y in zips})
+    except (fetch.FetchError, cache.CacheError, ValueError) as e:
+        print(f"bridgeplan build: {e}", file=sys.stderr)
+        return BUILD_ERROR
+    except OSError as e:
+        print(
+            f"bridgeplan build: {e}. Run bridgeplan build again.",
+            file=sys.stderr,
+        )
+        return BUILD_ERROR
+    print(
+        f"sample {sample}, {len(zips)} years, rows {len(built)},"
+        f" bridges {built.n_bridges}"
+    )
+    print(f"wrote {target}")
+    return YEAR_DROPPED if result.dropped else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "fetch":
         return run_fetch(args.years, args.out)
+    if args.command == "build":
+        return run_build(args.raw, args.sample, args.out)
     print(f"bridgeplan {args.command}: not built yet", file=sys.stderr)
     return NOT_BUILT

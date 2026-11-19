@@ -1,14 +1,17 @@
 """Print per-year panel counts: records read, kept and dropped per reason.
 
-Usage: python scripts/panel_counts.py folder years [sample]
+Usage: python scripts/panel_counts.py folder years [sample [rows|columns]]
 Example: python scripts/panel_counts.py data/raw 2005,2024 0.1
 The folder holds the zips, named like 2024.zip. Only aggregate counts print.
+The build is columns (default) or rows, the reference path; both print the same.
 """
 
 import sys
 from pathlib import Path
 
-from bridgeplan import fetch, panel
+from bridgeplan import columnar, fetch, panel
+
+METHODS = {"rows": panel.build_panel, "columns": columnar.build_panel}
 
 
 def main(argv: list[str], sources: dict[int, fetch.Source] | None = None) -> int:
@@ -30,6 +33,12 @@ def run(
 ) -> int:
     years = fetch.parse_years(years_text)
     sample = float(rest[0]) if rest else 0.10
+    method = rest[1] if len(rest) > 1 else "columns"
+    if method not in METHODS:
+        raise ValueError(
+            f"build must be rows or columns, got {method!r}. Pass rows or columns."
+        )
+    build = METHODS[method]
     raw = {y: folder / f"{y}.zip" for y in years}
     missing = [str(p) for p in raw.values() if not p.is_file()]
     if missing:
@@ -40,8 +49,8 @@ def run(
         return 1
     for year, path in raw.items():
         fetch.verify_file(year, path, sources)
-    result = panel.build_panel(raw, sample)
-    print(f"sample {sample}, rows {len(result)}, bridges {len(result.keys)}")
+    result = build(raw, sample)
+    print(f"sample {sample}, rows {len(result)}, bridges {result.n_bridges}")
     for line in result.counts.lines():
         print(line)
     tr = panel.transitions(result)
