@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import replace
 
 import numpy as np
 
@@ -30,4 +31,28 @@ def make_tr(
         frequency=zeros,
         work=flags,
         counts=Counts({}),
+    )
+
+
+def make_cohort_tr(
+    start: Sequence[int],
+    end: Sequence[int],
+    gap: Sequence[int],
+    material: Sequence[int],
+    culvert: Sequence[int] | None = None,
+    built: Sequence[int] | None = None,
+    year: int = 2010,
+) -> Transitions:
+    base = make_tr(start, end, gap)
+    m = len(start)
+    return replace(
+        base,
+        material=np.array(material, dtype=np.int64),
+        culvert=np.zeros(m, dtype=np.int64)
+        if culvert is None
+        else np.array(culvert, dtype=np.int64),
+        year_built=np.full(m, 2000, dtype=np.int64)
+        if built is None
+        else np.array(built, dtype=np.int64),
+        start_year=np.full(m, year, dtype=np.int64),
     )
