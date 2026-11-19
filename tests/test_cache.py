@@ -730,6 +730,40 @@ def test_row_count_boundary(tmp_path: Path) -> None:
         cache.check_meta(tmp_path, valid_meta(cache.MAX_ROWS + 1), HASHES, None)
 
 
+def test_key_cap_leaves_headroom_over_the_real_bridge_count() -> None:
+    assert cache.MAX_KEYS >= 2 * 890_000
+    assert cache.MAX_KEYS <= cache.MAX_ROWS
+
+
+def test_keys_over_the_cap_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, built = saved(tmp_path)
+    monkeypatch.setattr(cache, "MAX_KEYS", built.n_bridges - 1)
+    with pytest.raises(cache.CacheError, match="has shape") as info:
+        cache.load_panel(path, HASHES)
+    assert str(info.value).endswith(cache.REBUILD)
+
+
+def test_key_count_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path, built = saved(tmp_path)
+    monkeypatch.setattr(cache, "MAX_KEYS", built.n_bridges)
+    assert cache.load_panel(path, HASHES).n_bridges == built.n_bridges
+    monkeypatch.setattr(cache, "MAX_KEYS", built.n_bridges - 1)
+    with pytest.raises(cache.CacheError, match="shape"):
+        cache.load_panel(path, HASHES)
+
+
+def test_key_member_over_the_cap_is_refused_by_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, built = saved(tmp_path)
+    monkeypatch.setattr(cache, "MAX_KEYS", 0)
+    monkeypatch.setattr(cache, "HEADER_SLACK", 0)
+    with pytest.raises(cache.CacheError, match="too large"):
+        cache.load_panel(path, HASHES)
+
+
 META_NAMES = ["format", "code_version", "sample", "max_file_year", "counts", "rows"]
 
 

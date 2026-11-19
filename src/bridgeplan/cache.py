@@ -25,6 +25,7 @@ from bridgeplan.types import (
 FORMAT = 1
 MAX_FILE_BYTES = 200_000_000
 MAX_ROWS = 12_000_000
+MAX_KEYS = 2_000_000
 CHUNK = 1_000_000
 MAX_META_BYTES = 1_000_000
 HEADER_SLACK = 10_000
@@ -145,7 +146,10 @@ def read_member(
 
 
 def read_columns(path: Path, zf: zipfile.ZipFile, rows: int) -> dict[str, Any]:
-    data = {name: read_member(path, zf, name, rows) for name in COLUMN_TYPES}
+    data = {
+        name: read_member(path, zf, name, MAX_KEYS if name in KEY_TYPES else rows)
+        for name in COLUMN_TYPES
+    }
     wrong = any(len(a) != rows for n, a in data.items() if n not in KEY_TYPES)
     if wrong or len(data["key_state"]) != len(data["key_structure"]):
         raise CacheError(f"{path} columns do not fit together. {REBUILD}")
