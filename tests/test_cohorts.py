@@ -238,3 +238,11 @@ def test_tune_kappa_needs_a_grid() -> None:
     tr = two_cohort_data()
     with pytest.raises(ValueError, match="kappa"):
         tune_kappa(tr, tr, SPEC, kappas=())
+
+
+def test_nan_kappa_is_refused() -> None:
+    tr = two_cohort_data()
+    with pytest.raises(ValueError, match="kappa"):
+        fit_cohorts(tr, SPEC, kappa=float("nan"))
+    with pytest.raises(ValueError, match="kappa"):
+        tune_kappa(tr, tr, SPEC, kappas=(0.0, float("nan")))

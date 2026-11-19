@@ -50,7 +50,7 @@ def fit_cohorts(
     pooled: MarkovModel | None = None,
 ) -> CohortModel:
     check_alpha(alpha)
-    if kappa < 0:
+    if not kappa >= 0:
         raise ValueError(f"kappa must be 0 or more, got {kappa}")
     spec = spec or CohortSpec()
     pooled = pooled or fit_chain(tr, alpha, seed)
