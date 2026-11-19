@@ -127,3 +127,18 @@ def test_columns_are_narrow_and_keys_are_compact(tmp_path: Path) -> None:
     assert pn.key_structure.dtype.itemsize == 15
     assert pn.n_bridges == len(pn.keys)
     assert pn.keys[0].structure.endswith("1")
+
+
+def test_forty_thousand_bridges_match(tmp_path: Path) -> None:
+    ids = [str(i * 7919 % 40009 + 1) for i in range(40_000)]
+    files = {
+        2019: [bridge_line(s, "0618", "6") for s in ids],
+        2020: [bridge_line(s, "0618", str(int(s) % 9 + 1)) for s in reversed(ids)],
+    }
+    raw = write_all(files, tmp_path)
+    a = panel.build_panel(raw, 1.0)
+    b = columnar.build_panel(raw, 1.0)
+    assert b.n_bridges == 40_000
+    assert len(b) == 40_000
+    assert b.counts.total("superseded") == 40_000
+    assert_same_everything(a, b)
