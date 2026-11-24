@@ -143,7 +143,7 @@ def multi_dict(res: multistep.MultiResult) -> dict[str, Any]:
 def origin_views(
     data: Panel, origins: Iterable[int], early: Mapping[int, Panel] | None
 ) -> dict[int, panel.StartView]:
-    """Start side per origin, from the panel built with max_file_year=origin."""
+    """Start views."""
     views = {}
     for o in origins:
         found = panel.restrict_dates(data, o) if early is None else early[o]
@@ -154,12 +154,7 @@ def origin_views(
 def compute(
     data: Panel, settings: Settings, early: Mapping[int, Panel] | None = None
 ) -> dict[str, Any]:
-    """The measured run on a panel. Values are plain JSON types.
-
-    early maps an origin to the panel built with max_file_year=origin. Without
-    it, each is the rows of data dated up to the origin, which is the same when
-    every inspection has one version, as in examples/.
-    """
+    """The measured run on a panel. Values are plain JSON types."""
     out: dict[str, Any] = {"schema": SCHEMA, "settings": settings.describe()}
     all_origins = sorted(set(settings.origins) | set(settings.multi_origins))
     views = origin_views(data, all_origins, early)

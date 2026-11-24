@@ -55,7 +55,7 @@ class MultiResult:
 
 
 def start_rows(panel: Panel, origin: int, view: StartView | None = None) -> IntArray:
-    """Last usable inspection up to origin; the rating is the view's if given."""
+    """Usable starts."""
     year = panel.year.astype(np.int64)
     first = panel if view is None else view.begin
     known = year <= origin

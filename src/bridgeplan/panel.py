@@ -356,23 +356,14 @@ def check_rule(rule: str) -> None:
 
 @dataclass(frozen=True)
 class StartView:
-    """Start side of the rows of a latest-file panel as known at an origin.
-
-    begin has the rows of the latest panel, with the values of the panel built
-    from files up to the origin where that panel has the inspection. usable is
-    False for a row dated up to the origin that no file up to the origin had.
-    """
+    """Start side."""
 
     begin: Panel
     usable: BoolArray
 
 
 def restrict_dates(latest: Panel, origin: int) -> Panel:
-    """Rows of latest with an inspection date up to origin.
-
-    A stand-in for a build with max_file_year=origin when the data has one
-    version per inspection and no first-file year, as in examples/.
-    """
+    """Early rows."""
     keep = latest.year.astype(np.int64) <= origin
     changes = {
         f.name: getattr(latest, f.name)[keep]
@@ -383,7 +374,7 @@ def restrict_dates(latest: Panel, origin: int) -> Panel:
 
 
 def start_view(latest: Panel, early: Panel, origin: int) -> StartView:
-    """Join early to latest on (bridge key, inspection month), as ADR 11 says."""
+    """Join panels."""
     later = latest.year.astype(np.int64) > origin
     if len(early) == 0:
         return StartView(latest, later)
@@ -419,10 +410,7 @@ def pair_work(
     rule: str = "main",
     begin: Panel | None = None,
 ) -> BoolArray:
-    """Work flag for the pairs of panel rows start[i] and end[i].
-
-    begin holds the start side when it differs from panel (see StartView).
-    """
+    """Work flag for the pairs of panel rows start[i] and end[i]."""
     check_rule(rule)
     first = panel if begin is None else begin
     rise = wide(panel.rating[end]) - wide(first.rating[start])
@@ -440,11 +428,7 @@ def pair_work(
 def transitions(
     panel: Panel, rule: str = "main", view: StartView | None = None
 ) -> Transitions:
-    """Transitions of the panel. With a view, start-side fields are as of its origin.
-
-    Pairs whose start inspection no file up to the origin had are dropped and
-    counted as start_unseen in the year of the end inspection.
-    """
+    """Transitions."""
     check_rule(rule)
     counts: YearCounts = defaultdict(Counter)
     first = panel if view is None else view.begin
