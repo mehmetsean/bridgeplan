@@ -1,4 +1,5 @@
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -162,3 +163,45 @@ def budgets(base: float, level: float) -> FloatArray:
         raise ValueError(f"level must be above 0 and finite, got {level!r}")
     return np.full(PLAN_YEARS, base * level)
 
+
+@dataclass(frozen=True)
+class Plan:
+    """Chosen rows."""
+
+    chosen: IntArray
+    objective: float
+
+
+def make_plan(options: Options, chosen: Sequence[int] | IntArray) -> Plan:
+    rows = np.sort(np.asarray(chosen, dtype=np.int64))
+    return Plan(rows, float(options.benefit[rows].sum()))
+
+
+def plan_spend(options: Options, plan: Plan, years: int) -> FloatArray:
+    out = np.zeros(years)
+    np.add.at(out, options.year[plan.chosen] - 1, options.cost[plan.chosen])
+    return out
+
+
+def check_menu(options: Options, budgets_: Sequence[float] | FloatArray) -> FloatArray:
+    """Check inputs."""
+    money = np.asarray(budgets_, dtype=np.float64)
+    if money.ndim != 1 or len(money) == 0 or not np.isfinite(money).all():
+        raise ValueError("budgets must be a non-empty list of finite numbers")
+    if (money < 0).any():
+        raise ValueError("budgets must be 0 or more")
+    size = len(options)
+    columns = (options.action, options.year, options.cost, options.benefit)
+    if any(len(c) != size for c in columns):
+        raise ValueError("option arrays must have the same length")
+    if size == 0:
+        return money
+    if options.bridge.min() < 0:
+        raise ValueError("bridge numbers must be 0 or more")
+    if options.year.min() < 1 or options.year.max() > len(money):
+        raise ValueError(f"option years must be from 1 to {len(money)}")
+    if not (np.isfinite(options.cost).all() and np.isfinite(options.benefit).all()):
+        raise ValueError("costs and benefits must be finite")
+    if (options.cost < 0).any():
+        raise ValueError("costs must be 0 or more")
+    return money
