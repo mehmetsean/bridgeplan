@@ -8,7 +8,7 @@ transitions are O(M) with array operations. Memory is O(M).
 import hashlib
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
-from dataclasses import replace
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -354,14 +354,79 @@ def check_rule(rule: str) -> None:
         )
 
 
+@dataclass(frozen=True)
+class StartView:
+    """Start side of the rows of a latest-file panel as known at an origin.
+
+    begin has the rows of the latest panel, with the values of the panel built
+    from files up to the origin where that panel has the inspection. usable is
+    False for a row dated up to the origin that no file up to the origin had.
+    """
+
+    begin: Panel
+    usable: BoolArray
+
+
+def restrict_dates(latest: Panel, origin: int) -> Panel:
+    """Rows of latest with an inspection date up to origin.
+
+    A stand-in for a build with max_file_year=origin when the data has one
+    version per inspection and no first-file year, as in examples/.
+    """
+    keep = latest.year.astype(np.int64) <= origin
+    changes = {
+        f.name: getattr(latest, f.name)[keep]
+        for f in fields(latest)
+        if f.name in NARROW
+    }
+    return replace(latest, max_file_year=origin, **changes)
+
+
+def start_view(latest: Panel, early: Panel, origin: int) -> StartView:
+    """Join early to latest on (bridge key, inspection month), as ADR 11 says."""
+    later = latest.year.astype(np.int64) > origin
+    if len(early) == 0:
+        return StartView(latest, later)
+    ids = {k: i for i, k in enumerate(latest.keys)}
+    bridge_map = np.array([ids.get(k, -1) for k in early.keys], dtype=np.int64)
+    mapped = bridge_map[early.bridge]
+    span = 1 << 16
+    wanted = mapped * span + early.months()
+    have = latest.bridge.astype(np.int64) * span + latest.months()
+    at = np.searchsorted(have, wanted)
+    safe = np.minimum(at, len(have) - 1)
+    if (mapped < 0).any() or (have[safe] != wanted).any():
+        raise ValueError(
+            "an inspection in the early panel is not in the latest panel."
+            " Build both panels from the same files and sample."
+        )
+    changes = {}
+    for f in fields(latest):
+        if f.name in NARROW and f.name != "bridge":
+            column = getattr(latest, f.name).copy()
+            column[at] = getattr(early, f.name)
+            changes[f.name] = column
+    seen = np.zeros(len(latest), dtype=np.bool_)
+    seen[at] = True
+    return StartView(replace(latest, **changes), seen | later)
+
+
 def pair_work(
-    panel: Panel, start: IntArray, end: IntArray, rule: str = "main"
+    panel: Panel,
+    start: IntArray,
+    end: IntArray,
+    rule: str = "main",
+    begin: Panel | None = None,
 ) -> BoolArray:
-    """Work flag for the pairs of panel rows start[i] and end[i]."""
+    """Work flag for the pairs of panel rows start[i] and end[i].
+
+    begin holds the start side when it differs from panel (see StartView).
+    """
     check_rule(rule)
-    rise = wide(panel.rating[end]) - wide(panel.rating[start])
-    items = (panel.year_built[end] != panel.year_built[start]) | (
-        panel.reconstructed[end] != panel.reconstructed[start]
+    first = panel if begin is None else begin
+    rise = wide(panel.rating[end]) - wide(first.rating[start])
+    items = (panel.year_built[end] != first.year_built[start]) | (
+        panel.reconstructed[end] != first.reconstructed[start]
     )
     out: BoolArray = items
     if rule == "main":
@@ -371,10 +436,22 @@ def pair_work(
     return out
 
 
-def transitions(panel: Panel, rule: str = "main") -> Transitions:
+def transitions(
+    panel: Panel, rule: str = "main", view: StartView | None = None
+) -> Transitions:
+    """Transitions of the panel. With a view, start-side fields are as of its origin.
+
+    Pairs whose start inspection no file up to the origin had are dropped and
+    counted as start_unseen in the year of the end inspection.
+    """
     check_rule(rule)
     counts: YearCounts = defaultdict(Counter)
+    first = panel if view is None else view.begin
     start = np.flatnonzero(panel.bridge[1:] == panel.bridge[:-1])
+    if view is not None:
+        unseen = ~view.usable[start]
+        tally(counts, "start_unseen", panel.year[start + 1][unseen])
+        start = start[~unseen]
     end = start + 1
     tally(counts, "pairs", panel.year[end])
     all_months = panel.months()
@@ -383,31 +460,31 @@ def transitions(panel: Panel, rule: str = "main") -> Transitions:
     tally(counts, "gap_dropped", panel.year[end][~ok])
     start, end, months = start[ok], end[ok], months[ok]
     gap = (months - MIN_GAP_MONTHS) // 12 + 1
-    work = pair_work(panel, start, end, rule)
-    built = panel.year_built[end] != panel.year_built[start]
-    rebuilt = panel.reconstructed[end] != panel.reconstructed[start]
+    work = pair_work(panel, start, end, rule, first)
+    built = panel.year_built[end] != first.year_built[start]
+    rebuilt = panel.reconstructed[end] != first.reconstructed[start]
     out = Transitions(
         rule=rule,
         bridge=wide(panel.bridge[start]),
-        start_rating=wide(panel.rating[start]),
+        start_rating=wide(first.rating[start]),
         end_rating=wide(panel.rating[end]),
         gap=gap,
         start_year=wide(panel.year[start]),
         end_year=wide(panel.year[end]),
-        culvert=wide(panel.culvert[start]),
-        material=wide(panel.material[start]),
-        year_built=wide(panel.year_built[start]),
-        frequency=wide(panel.frequency[start]),
+        culvert=wide(first.culvert[start]),
+        material=wide(first.material[start]),
+        year_built=wide(first.year_built[start]),
+        frequency=wide(first.frequency[start]),
         work=work,
         new_built=built,
         new_reconstructed=rebuilt,
         deck_area=deck_area(
-            panel.length[start],
-            panel.deck_width[start],
-            panel.approach_width[start],
-            panel.culvert[start],
+            first.length[start],
+            first.deck_width[start],
+            first.approach_width[start],
+            first.culvert[start],
         ),
-        nhs=wide(panel.nhs[start]),
+        nhs=wide(first.nhs[start]),
         state=panel.key_state[panel.bridge[start]],
         counts=Counts({}),
     )
