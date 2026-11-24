@@ -18,3 +18,4 @@
 - [0016 Empirical action effects and plan inputs](0016-action-effects.md)
 - [0017 Evaluation core: rolling origins, time guard and one-step scoring](0017-evaluation-core.md)
 - [0018 Bootstrap intervals, the multi-step check and measured.json](0018-bootstrap-multistep-and-measured.md)
+- [0019 Per-origin start side in the evaluation](0019-per-origin-start-side.md)

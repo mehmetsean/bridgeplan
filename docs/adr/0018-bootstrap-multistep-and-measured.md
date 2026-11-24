@@ -33,7 +33,7 @@ Bootstrap: O(n K + B C K) per call. Multi-step: O(n) for the start rows, one pas
 ## Left out
 
 - The full run block in `measured.json`. It needs the download. It is written by `bridgeplan evaluate` and is added to the file with the release.
-- The per-origin start side. ADR 11 builds the start side from `build_panel(raw, sample, max_file_year=T0)` and joins it to the outcome side. `evaluate` and the multi-step check use the latest-file panel for both sides, so a later correction of an old inspection can reach a training row. The examples sample has one version per inspection and cannot test the join. This is the next evaluation PR.
+- The per-origin start side was left out here and is done in ADR 19.
 - Intervals for the multi-step rows and for the by-rating and by-gap breakdowns.
 - Reliability tables, expected calibration error and the any-drop calibration. `metrics` has the functions; the report does not use them yet.
 - Refit variance, and cluster effects other than bridge and state.
