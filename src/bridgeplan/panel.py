@@ -373,17 +373,33 @@ def restrict_dates(latest: Panel, origin: int) -> Panel:
     return replace(latest, max_file_year=origin, **changes)
 
 
+MONTH_BITS = 16
+
+
 def start_view(latest: Panel, early: Panel, origin: int) -> StartView:
     """Join panels."""
+    span = 1 << MONTH_BITS
+    for name, side in (("latest", latest), ("early", early)):
+        months = side.months()
+        if len(months) and (months.min() < 0 or months.max() >= span):
+            raise ValueError(
+                f"the {name} panel has an inspection month outside 0 to {span - 1}"
+                f" (year * 12 + month must fit in {MONTH_BITS} bits)."
+                " Check the year and month columns."
+            )
+    have = latest.bridge.astype(np.int64) * span + latest.months()
+    if (have[1:] <= have[:-1]).any():
+        raise ValueError(
+            "the latest panel must be sorted by bridge and inspection month,"
+            " with no repeated bridge and month. Build it with build_panel."
+        )
     later = latest.year.astype(np.int64) > origin
     if len(early) == 0:
         return StartView(latest, later)
     ids = {k: i for i, k in enumerate(latest.keys)}
     bridge_map = np.array([ids.get(k, -1) for k in early.keys], dtype=np.int64)
     mapped = bridge_map[early.bridge]
-    span = 1 << 16
     wanted = mapped * span + early.months()
-    have = latest.bridge.astype(np.int64) * span + latest.months()
     at = np.searchsorted(have, wanted)
     safe = np.minimum(at, max(len(have) - 1, 0))
     missing = len(have) == 0 or (mapped < 0).any() or (have[safe] != wanted).any()
