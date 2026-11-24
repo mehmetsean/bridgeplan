@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -81,6 +82,10 @@ def build_options(
     rehab_ratio: float,
 ) -> Options:
     """Cost, benefit."""
+    if not 0 < rehab_ratio <= 1:
+        raise ValueError(
+            f"rehab_ratio must be above 0 and at most 1, got {rehab_ratio!r}"
+        )
     area, nhs, state = need_plan_fields(table)
     horizon = PLAN_YEARS + tail_years
     base = pof(model, table, horizon, start_year)
@@ -153,4 +158,7 @@ def base_budget(replace_cost_each: FloatArray, rating: IntArray) -> float:
 
 
 def budgets(base: float, level: float) -> FloatArray:
+    if not (0 < level < math.inf):
+        raise ValueError(f"level must be above 0 and finite, got {level!r}")
     return np.full(PLAN_YEARS, base * level)
+
