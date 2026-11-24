@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from bridgeplan.markov import (
+    EmControl,
     Forecaster,
     allowed_cells,
     count_matrices,
@@ -94,7 +95,7 @@ def test_one_year_gaps_give_smoothed_counts_in_one_step() -> None:
     start = np.full((10, 10), 0.1)
     p0 = np.where(allowed_cells(), start, 0.0)
     p0 = p0 / p0.sum(axis=1, keepdims=True)
-    p, trace, _ = em_run(counts, p0, 0.1, max_steps=1)
+    p, trace, _ = em_run(counts, p0, 0.1, control=EmControl(max_steps=1))
     assert len(trace) == 2
     n = counts[0] + 0.1
     want = np.where(allowed_cells(), n, 0.0)
@@ -132,7 +133,7 @@ def test_chain_reports_no_convergence_when_capped() -> None:
     counts = count_matrices(tr, fit_rows(tr))
     p0 = np.where(allowed_cells(), 1.0, 0.0)
     p0 = p0 / p0.sum(axis=1, keepdims=True)
-    _, trace, converged = em_run(counts, p0, 0.1, max_steps=2)
+    _, trace, converged = em_run(counts, p0, 0.1, control=EmControl(max_steps=2))
     assert not converged
     assert len(trace) == 3
 
@@ -289,7 +290,7 @@ def test_iterations_match_steps_taken() -> None:
     tr = make_tr([5, 5, 4], [4, 5, 3], [2, 2, 2])
     counts = count_matrices(tr, fit_rows(tr))
     p0 = start_points(counts, 0.1, 0)[0]
-    _, trace, converged = em_run(counts, p0, 0.1, max_steps=3)
+    _, trace, converged = em_run(counts, p0, 0.1, control=EmControl(max_steps=3))
     assert not converged
     assert len(trace) == 4
     p, trace, converged = em_run(counts, p0, 0.1)
@@ -371,3 +372,18 @@ def test_objective_includes_extra_prior() -> None:
     _, plain = objective(counts, p, 0.1)
     _, with_extra = objective(counts, p, 0.1, extra)
     assert with_extra < plain
+
+
+def test_fixed_steps_run_exactly_that_many_steps() -> None:
+    tr = make_tr([5] * 40 + [6] * 40, [5] * 38 + [4] * 2 + [6] * 36 + [5] * 4, [1] * 80)
+    fixed = EmControl(tol=None, max_steps=7)
+    model = fit_chain(tr, control=fixed)
+    assert model.iterations == 7
+    assert not model.converged
+
+
+def test_default_control_stops_early() -> None:
+    tr = make_tr([5] * 40 + [6] * 40, [5] * 38 + [4] * 2 + [6] * 36 + [5] * 4, [1] * 80)
+    model = fit_chain(tr)
+    assert model.converged
+    assert model.iterations < 5000

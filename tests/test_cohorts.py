@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from bridgeplan.cohorts import fit_cohorts, mean_log_loss, tune_kappa
-from bridgeplan.markov import fit_chain
+from bridgeplan.markov import EmControl, fit_chain
 from bridgeplan.types import (
     BridgeTable,
     CohortModel,
@@ -325,3 +325,13 @@ def test_tune_kappa_needs_a_grid() -> None:
     tr = two_cohort_data()
     with pytest.raises(ValueError, match="kappa"):
         tune_kappa(tr, tr, SPEC, kappas=())
+
+
+def test_control_reaches_pooled_cohort_and_tuning_fits() -> None:
+    tr = two_cohort_data()
+    fixed = EmControl(tol=None, max_steps=4)
+    model = fit_cohorts(tr, SPEC, kappa=5.0, control=fixed)
+    assert model.pooled.iterations == 4
+    assert {m.iterations for m in model.models if m.n_used} == {4}
+    result = tune_kappa(tr, tr, SPEC, kappas=(0.0, 5.0), control=fixed)
+    assert result.best in (0.0, 5.0)

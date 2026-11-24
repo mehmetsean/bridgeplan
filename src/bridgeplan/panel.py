@@ -19,6 +19,7 @@ from bridgeplan.types import (
     NARROW,
     STATE_TYPE,
     STRUCTURE_TYPE,
+    BoolArray,
     Counts,
     FloatArray,
     IntArray,
@@ -345,12 +346,33 @@ def deck_area(
     return out
 
 
-def transitions(panel: Panel, rule: str = "main") -> Transitions:
+def check_rule(rule: str) -> None:
     if rule not in WORK_RULES:
         raise ValueError(
             f"work rule must be one of {WORK_RULES}, got {rule!r}."
             " Use one of these names, such as 'main'."
         )
+
+
+def pair_work(
+    panel: Panel, start: IntArray, end: IntArray, rule: str = "main"
+) -> BoolArray:
+    """Work flag for the pairs of panel rows start[i] and end[i]."""
+    check_rule(rule)
+    rise = wide(panel.rating[end]) - wide(panel.rating[start])
+    items = (panel.year_built[end] != panel.year_built[start]) | (
+        panel.reconstructed[end] != panel.reconstructed[start]
+    )
+    out: BoolArray = items
+    if rule == "main":
+        out = items | (rise >= 2)
+    elif rule == "any_rise":
+        out = items | (rise >= 1)
+    return out
+
+
+def transitions(panel: Panel, rule: str = "main") -> Transitions:
+    check_rule(rule)
     counts: YearCounts = defaultdict(Counter)
     start = np.flatnonzero(panel.bridge[1:] == panel.bridge[:-1])
     end = start + 1
@@ -361,16 +383,7 @@ def transitions(panel: Panel, rule: str = "main") -> Transitions:
     tally(counts, "gap_dropped", panel.year[end][~ok])
     start, end, months = start[ok], end[ok], months[ok]
     gap = (months - MIN_GAP_MONTHS) // 12 + 1
-    rise = wide(panel.rating[end]) - wide(panel.rating[start])
-    items = (panel.year_built[end] != panel.year_built[start]) | (
-        panel.reconstructed[end] != panel.reconstructed[start]
-    )
-    if rule == "main":
-        work = items | (rise >= 2)
-    elif rule == "any_rise":
-        work = items | (rise >= 1)
-    else:
-        work = items
+    work = pair_work(panel, start, end, rule)
     built = panel.year_built[end] != panel.year_built[start]
     rebuilt = panel.reconstructed[end] != panel.reconstructed[start]
     out = Transitions(

@@ -1,18 +1,18 @@
 import hashlib
+import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 import bridgeplan
-from bridgeplan import cache, cli, columnar, fetch, nbi
+from bridgeplan import cache, cli, columnar, evaluate, fetch, measured, nbi
+from bridgeplan.markov import EmControl
 from nbi_fixtures import bridge_line, write_zip
 from panel_same import assert_same_panel
 
 COMMANDS = [
-    ["evaluate", "data/raw"],
     ["plan", "data/panel.npz"],
-    ["reproduce"],
-    ["reproduce", "--quick"],
 ]
 
 
@@ -300,3 +300,253 @@ def test_build_stops_when_every_year_fails_the_gate(
     assert cli.run_build(str(tmp_path), 1.0, str(out), pins) == 1
     assert "no year passed the layout gate" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_reproduce_without_quick_is_not_built(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["reproduce"]) == 2
+    assert "not built yet" in capsys.readouterr().err
+
+
+def test_reproduce_quick_passes_when_the_block_matches(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    block = {"schema": 1, "settings": {}, "panel": {"a": 1}}
+    monkeypatch.setattr(measured, "load_packaged", lambda path=None: block)
+    monkeypatch.setattr(measured, "ci_block", lambda folder: dict(block))
+    assert cli.main(["reproduce", "--quick"]) == 0
+    assert "matches" in capsys.readouterr().out
+
+
+def test_reproduce_quick_lists_differences(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = {"schema": 1, "settings": {}, "panel": {"a": 1, "b": 2}}
+    new = {"schema": 1, "settings": {}, "panel": {"a": 5, "b": 6}}
+    monkeypatch.setattr(measured, "load_packaged", lambda path=None: old)
+    monkeypatch.setattr(measured, "ci_block", lambda folder: new)
+    assert cli.main(["reproduce", "--quick"]) == 1
+    err = capsys.readouterr().err
+    assert "/panel/a is 5, expected 1" in err
+    assert "2 values differ" in err
+
+
+def test_reproduce_quick_without_examples_says_what_to_do(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["reproduce", "--quick", "--examples", str(tmp_path)]) == 1
+    err = capsys.readouterr().err
+    assert "is missing" in err
+    assert "--examples" in err
+
+
+def test_reproduce_quick_reports_an_unreadable_json(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(path: Path | None = None) -> dict[str, object]:
+        raise measured.MeasuredError("measured.json is not readable")
+
+    monkeypatch.setattr(measured, "load_packaged", broken)
+    assert cli.main(["reproduce", "--quick"]) == 1
+    assert "not readable" in capsys.readouterr().err
+
+
+def test_evaluate_defaults_and_help(capsys: pytest.CaptureFixture[str]) -> None:
+    args = cli.build_parser().parse_args(["evaluate", "data/raw"])
+    assert (args.sample, args.out) == (0.10, "eval/")
+    with pytest.raises(SystemExit):
+        cli.main(["evaluate", "--help"])
+    assert "results.json" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "setup,expect",
+    [
+        ("missing", "does not exist. Run bridgeplan fetch first"),
+        ("empty", "no year zips like 2024.zip"),
+    ],
+)
+def test_evaluate_without_zips(
+    setup: str, expect: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "raw"
+    if setup == "empty":
+        folder.mkdir()
+    assert cli.run_evaluate(str(folder), 0.1, str(tmp_path / "eval"), {}) == 1
+    assert expect in capsys.readouterr().err
+
+
+def test_evaluate_bad_sample_and_hash(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pins = make_zips(tmp_path)
+    assert cli.run_evaluate(str(tmp_path), 2.0, str(tmp_path / "e"), pins) == 1
+    assert "sample must be" in capsys.readouterr().err
+    (tmp_path / "2020.zip").write_bytes(b"changed")
+    assert cli.run_evaluate(str(tmp_path), 1.0, str(tmp_path / "e"), pins) == 1
+    assert "sha256 mismatch" in capsys.readouterr().err
+    assert not (tmp_path / "e").exists()
+
+
+def test_evaluate_stops_when_every_year_fails_the_gate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch, bad=(2020, 2021))
+    assert cli.run_evaluate(str(tmp_path), 1.0, str(tmp_path / "e"), pins) == 1
+    assert "no year passed the layout gate" in capsys.readouterr().err
+
+
+def test_evaluate_needs_the_last_window(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    out = tmp_path / "e"
+    assert cli.run_evaluate(str(tmp_path), 1.0, str(out), pins) == 1
+    err = capsys.readouterr().err
+    assert "no inspections in 2025" in err
+    assert "bridgeplan fetch" in err
+    assert not out.exists()
+
+
+SMALL = measured.Settings(
+    kappas=(0.0,),
+    control=EmControl(tol=None, max_steps=10),
+    draws=20,
+    origins=(2022,),
+    multi_origins=(2016,),
+)
+
+
+def use_examples(
+    monkeypatch: pytest.MonkeyPatch, settings: measured.Settings = SMALL
+) -> None:
+    data = measured.read_examples(Path(__file__).resolve().parent.parent / "examples")
+    monkeypatch.setattr(columnar, "build_panel", lambda zips, sample: data)
+    monkeypatch.setattr(measured, "FULL_SETTINGS", settings)
+
+
+def test_evaluate_writes_results_and_prints_a_summary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    use_examples(monkeypatch)
+    out = tmp_path / "new" / "eval"
+    assert cli.run_evaluate(str(tmp_path), 0.0025, str(out), pins) == 0
+    text = capsys.readouterr().out
+    assert "window 2023 to 2025" in text
+    assert "cohort minus persistence, log loss" in text
+    assert "cohort minus empirical, log loss" in text
+    assert "multi-step origin 2016" in text
+    assert f"wrote {out / 'results.json'}" in text
+    data = json.loads((out / "results.json").read_text(encoding="ascii"))
+    assert data["inputs"]["years"] == [2020, 2021]
+    assert data["inputs"]["sha256"]["2020"] == pins[2020].sha256
+    assert data["settings"]["draws"] == 20
+
+
+def test_evaluate_exit_3_when_a_year_was_dropped(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch, bad=(2021,))
+    use_examples(monkeypatch)
+    assert cli.run_evaluate(str(tmp_path), 0.0025, str(tmp_path / "e"), pins) == 3
+    assert "dropped 1 year" in capsys.readouterr().out
+
+
+def test_evaluate_disk_error_has_a_next_step(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    use_examples(monkeypatch)
+    blocker = tmp_path / "file"
+    blocker.write_text("x", encoding="ascii")
+    assert cli.run_evaluate(str(tmp_path), 0.0025, str(blocker / "e"), pins) == 1
+    assert "Run bridgeplan evaluate again" in capsys.readouterr().err
+
+
+def test_main_passes_evaluate_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, float, str]] = []
+
+    def fake(raw: str, sample: float, out: str) -> int:
+        seen.append((raw, sample, out))
+        return 0
+
+    monkeypatch.setattr(cli, "run_evaluate", fake)
+    assert cli.main(["evaluate", "raw", "--sample", "0.5", "--out", "o"]) == 0
+    assert seen == [("raw", 0.5, "o")]
+
+
+def small_block(brier: float | None) -> dict[str, Any]:
+    ll = {"estimate": 0.1, "lower": 0.0, "upper": 0.2}
+    main = {"n": 5, "log_loss": 1.0, "rps": 0.1, "accuracy": 0.5}
+    models = {name: {"main": main} for name in evaluate.MODEL_NAMES}
+    counts = {"n_test": 5, "n_work": 1, "work_share": 0.2}
+    vs = {b: {"cohort": {"log_loss": ll}} for b in evaluate.BASELINES}
+    return {
+        "settings": {"origins": [2022]},
+        "baselines": {"windows": {"2022": {"models": models, "counts": counts}}},
+        "chain": {
+            "windows": {"2022": {"models": {}, "bootstrap": {"vs": vs}}},
+            "multistep": {
+                "2016": {"rows": {"all": {"n": 0, "n_poor": 0, "brier": brier}}}
+            },
+        },
+    }
+
+
+def test_summary_prints_na_for_an_empty_multistep_row() -> None:
+    lines = cli.summary_lines(small_block(None))
+    assert lines[-1] == "multi-step origin 2016: n 0, poor 0, brier n/a"
+
+
+def test_summary_prints_the_brier_score_when_present() -> None:
+    lines = cli.summary_lines(small_block(0.12345))
+    assert lines[-1].endswith("brier 0.1235")
+
+
+def test_evaluate_refuses_a_symlinked_results_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    use_examples(monkeypatch)
+    out = tmp_path / "e"
+    out.mkdir()
+    keep = tmp_path / "keep.txt"
+    keep.write_text("safe", encoding="ascii")
+    (out / "results.json").symlink_to(keep)
+    assert cli.run_evaluate(str(tmp_path), 0.0025, str(out), pins) == 1
+    assert "symbolic link" in capsys.readouterr().err
+    assert keep.read_text(encoding="ascii") == "safe"
+
+
+def test_evaluate_refuses_a_folder_as_the_results_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    use_examples(monkeypatch)
+    out = tmp_path / "e"
+    (out / "results.json").mkdir(parents=True)
+    assert cli.run_evaluate(str(tmp_path), 0.0025, str(out), pins) == 1
+    assert "not a regular file" in capsys.readouterr().err

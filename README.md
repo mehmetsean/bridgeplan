@@ -12,11 +12,14 @@ Decision support only, not engineering, legal, tax, accounting or financial advi
 
 `bridgeplan build data/raw --sample 0.10 --out data/panel.npz` checks each zip against its pinned sha256, runs the layout gate, builds the panel and writes a compressed npz cache with its metadata (format version, years, input sha256, sample, code version). Exit codes: 0 done, 1 an error with the next step in the message, 3 the gate dropped at least one year (the rest are built). It refuses a symlinked or non-regular output path and never writes over an input.
 
+`bridgeplan evaluate data/raw --sample 0.10 --out eval/` builds the panel from the zips (same checks as `build`), scores the four models on three forward-in-time windows with bootstrap intervals, runs the multi-step check and writes `eval/results.json`. It needs the files for 2000 to 2025. Exit codes: 0 done, 1 an error with the next step in the message, 3 the gate dropped at least one year.
+
+`bridgeplan reproduce --quick` recomputes the regression block from the `examples/` sample and compares it with `src/bridgeplan/measured.json` (exit 0 same, 1 different). It needs a repo checkout and takes about two minutes. Those numbers are regression values from a 0.25 percent sample, not results.
+
 These are planned and not built yet. Each one prints a "not built yet" message and exits with code 2.
 
-- `bridgeplan evaluate data/raw --out eval/`
 - `bridgeplan plan data/panel.npz --budget-level 1.0 --plan-sample 0.05 --out plan/`
-- `bridgeplan reproduce` and `bridgeplan reproduce --quick`
+- `bridgeplan reproduce` without `--quick`
 
 Version 0.1 is planned to cover NBI files in the Coding Guide format for 2000 to 2025.
 

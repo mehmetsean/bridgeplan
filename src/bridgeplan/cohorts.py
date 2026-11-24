@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from bridgeplan.markov import (
+    DEFAULT_EM,
+    EmControl,
     check_alpha,
     count_matrices,
     fit_chain,
@@ -49,12 +51,13 @@ def fit_cohorts(
     alpha: float = 0.1,
     seed: int = 0,
     pooled: MarkovModel | None = None,
+    control: EmControl = DEFAULT_EM,
 ) -> CohortModel:
     check_alpha(alpha)
     if not (math.isfinite(kappa) and kappa >= 0):
         raise ValueError(f"kappa must be finite and 0 or more, got {kappa}")
     spec = spec or CohortSpec()
-    pooled = pooled or fit_chain(tr, alpha, seed)
+    pooled = pooled or fit_chain(tr, alpha, seed, control)
     extra = kappa * pooled.matrix
     cohort = spec.cohort_of(table_of(tr))
     keep = fit_rows(tr)
@@ -67,7 +70,7 @@ def fit_cohorts(
             models.append(empty_report(pooled, n_left_zero))
             continue
         p, loglik, obj, steps, converged, diff, n_zero = fit_counts(
-            counts, alpha, seed, extra
+            counts, alpha, seed, extra, control
         )
         models.append(
             MarkovModel(
@@ -107,15 +110,16 @@ def tune_kappa(
     kappas: Sequence[float] = DEFAULT_KAPPAS,
     alpha: float = 0.1,
     seed: int = 0,
+    control: EmControl = DEFAULT_EM,
 ) -> KappaResult:
     if not kappas:
         raise ValueError("kappa grid is empty")
     if not (fit_rows(valid) & ~valid.leaves_zero).any():
         raise ValueError("no usable validation transitions")
-    pooled = fit_chain(train, alpha, seed)
+    pooled = fit_chain(train, alpha, seed, control)
     scores = []
     for kappa in kappas:
-        model = fit_cohorts(train, spec, kappa, alpha, seed, pooled)
+        model = fit_cohorts(train, spec, kappa, alpha, seed, pooled, control)
         scores.append((float(kappa), mean_log_loss(model, valid)))
     best = min(scores, key=lambda s: (s[1], s[0]))[0]
     return KappaResult(best=best, scores=tuple(scores))

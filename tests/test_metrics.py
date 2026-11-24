@@ -214,3 +214,42 @@ def test_rejects_non_finite_and_bad_probabilities() -> None:
 
 def test_auc_accepts_scores_outside_unit_interval() -> None:
     assert metrics.auc(np.array([-5.0, 7.0]), np.array([0, 1])) == 1.0
+
+
+def test_row_values_means_match_scores() -> None:
+    rng = np.random.default_rng(3)
+    p = rng.dirichlet(np.ones(10), size=200)
+    y = rng.integers(0, 10, 200)
+    rows = metrics.row_values(p, y)
+    assert set(rows) == set(metrics.ROW_METRICS)
+    assert rows["log_loss"].mean() == pytest.approx(metrics.log_loss(p, y))
+    assert rows["rps"].mean() == pytest.approx(metrics.rps(p, y))
+    assert rows["brier"].mean() == pytest.approx(metrics.brier(p, y))
+    assert rows["mae"].mean() == pytest.approx(metrics.mae_expected(p, y))
+    assert rows["accuracy"].mean() == pytest.approx(metrics.accuracy(p, y))
+    assert rows["within_one"].mean() == pytest.approx(metrics.within_one(p, y))
+
+
+def test_row_values_rejects_bad_input() -> None:
+    with pytest.raises(ValueError, match="sum to 1"):
+        metrics.row_values(np.full((2, 3), 0.5), np.array([0, 1]))
+
+
+def test_top_share_capture_ties_count_in_proportion() -> None:
+    score = np.array([2.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    y = np.array([1, 1, 0, 0, 0, 0, 0, 0, 0, 0])
+    assert metrics.top_share_capture(score, y, 0.3) == pytest.approx(
+        (1 + 2 * 1 / 4) / 2
+    )
+
+
+def test_top_share_capture_all_tied_is_the_share() -> None:
+    score = np.ones(20)
+    y = np.zeros(20, dtype=int)
+    y[:5] = 1
+    assert metrics.top_share_capture(score, y, 0.1) == pytest.approx(0.1)
+
+
+def test_row_values_needs_two_classes() -> None:
+    with pytest.raises(ValueError, match="2 classes"):
+        metrics.row_values(np.ones((2, 1)), np.array([0, 0]))
