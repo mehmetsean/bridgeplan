@@ -9,5 +9,7 @@
   "columns": {
     "nhs_usd_per_sqft": "Cost Used For 2025 Estimates, NHS table",
     "non_nhs_usd_per_sqft": "Cost Used For 2025 Estimates, non-NHS table"
-  }
+  },
+  "source": "FHWA",
+  "license_note": "Values are FHWA data and are not covered by the repo license."
 }

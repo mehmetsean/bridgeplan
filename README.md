@@ -33,6 +33,10 @@ python -m venv .venv
 
 CI never downloads NBI files.
 
+## Third-party notices
+
+Data sources and dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [DATA.md](DATA.md).
+
 ## License
 
 All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan

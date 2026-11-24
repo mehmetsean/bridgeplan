@@ -215,3 +215,41 @@ def test_text_only_raises_value_error(text: str) -> None:
         read_assumptions(text)
     except ValueError:
         pass
+
+
+def test_rejects_a_huge_integer_for_a_float_field() -> None:
+    text = with_value("gap", 0).replace('"value": 0,', '"value": 1' + "0" * 400 + ",")
+    with pytest.raises(
+        ValueError, match=re.escape("gap must be finite, got a huge number")
+    ):
+        read_assumptions(text)
+
+
+def test_huge_integer_is_fine_for_a_whole_field() -> None:
+    text = with_value("seed", 10**400)
+    assert read_assumptions(text).seed == 10**400
+
+
+@pytest.mark.parametrize("name", ["rehab_ratio", "plan_sample", "time_limit", "gap"])
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_construction_rejects_non_finite(name: str, bad: float) -> None:
+    kwargs: dict[str, Any] = {name: bad}
+    with pytest.raises(
+        ValueError, match=re.escape(f"{name} must be finite, got {bad}")
+    ):
+        Assumptions(**kwargs)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_construction_rejects_non_finite_budget_level(bad: float) -> None:
+    with pytest.raises(
+        ValueError, match=re.escape(f"budget_levels must be finite, got {bad}")
+    ):
+        Assumptions(budget_levels=(1.0, bad))
+
+
+def test_construction_rejects_a_huge_integer() -> None:
+    with pytest.raises(
+        ValueError, match=re.escape("time_limit must be finite, got a huge number")
+    ):
+        Assumptions(time_limit=10**400)

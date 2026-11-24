@@ -127,7 +127,7 @@ def pick(options: Options, keep: BoolArray | IntArray) -> Options:
 
 
 def prune(options: Options) -> Options:
-    """Pruning step 1."""
+    """Prune options."""
     useful = pick(options, options.benefit > 0)
     if len(useful) == 0:
         return useful

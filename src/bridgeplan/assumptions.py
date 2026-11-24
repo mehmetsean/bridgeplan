@@ -35,6 +35,17 @@ class Assumptions:
     rehab_fallback: int = 7
 
     def __post_init__(self) -> None:
+        floats = {
+            "rehab_ratio": self.rehab_ratio,
+            "plan_sample": self.plan_sample,
+            "time_limit": self.time_limit,
+            "gap": self.gap,
+        }
+        for name, value in (
+            *floats.items(),
+            *(("budget_levels", v) for v in self.budget_levels),
+        ):
+            as_float(name, value)
         if self.tail_years < 0:
             raise ValueError("tail_years must be 0 or more")
         if not 0 < self.rehab_ratio < 1:
@@ -65,13 +76,21 @@ def no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def as_float(name: str, value: Any) -> float:
+    try:
+        out = float(value)
+    except OverflowError:
+        raise ValueError(f"{name} must be finite, got a huge number") from None
+    if not math.isfinite(out):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    return out
+
+
 def number(name: str, value: Any, whole: bool) -> Any:
     if isinstance(value, bool) or not isinstance(value, int if whole else (int, float)):
         kind = "a whole number" if whole else "a number"
         raise ValueError(f"{name} must be {kind}, got {value!r}")
-    if not math.isfinite(value):
-        raise ValueError(f"{name} must be finite, got {value!r}")
-    return value if whole else float(value)
+    return value if whole else as_float(name, value)
 
 
 def read_assumptions(text: str) -> Assumptions:

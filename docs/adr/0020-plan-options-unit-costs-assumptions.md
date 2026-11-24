@@ -30,7 +30,9 @@ Options: for each of 2 actions, 10 years and at most 10 starting ratings, one fo
 
 ## Limits
 
-- State averages are not project costs, and the page gives one number per state and system. Five values (District of Columbia, Delaware, Hawaii, Puerto Rico) equal the national figure in the page's Totals row (see `docs/unit_costs.md`).
+- A bridge with zero deck area has zero cost and zero benefit, so pruning drops its options.
+
+- State averages are not project costs, and the page gives one number per state and system. Five values equal the national figure in the page's Totals row: Delaware NHS, District of Columbia NHS and non-NHS, Hawaii non-NHS and Puerto Rico non-NHS (see `docs/unit_costs.md`). Check: compare the CSV rows for these with the Totals row (393 NHS, 410 non-NHS) on the source page.
 - Benefit rests on the fitted chain and on the national action effects, so it is an expected value under the model.
 - The work-year rating counts for the full year of the work. Work done late in a year would count less.
 - The tail length changes how much a long-lived replacement is worth. Its effect is planned to be shown by a sensitivity run.

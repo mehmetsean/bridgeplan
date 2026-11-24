@@ -25,7 +25,7 @@ HEADER = ["fips", "state", "nhs_usd_per_sqft", "non_nhs_usd_per_sqft"]
 
 @dataclass(frozen=True)
 class UnitCosts:
-    """Dollars per sq ft."""
+    """Cost rate."""
 
     names: dict[str, str]
     nhs: dict[str, int]
@@ -79,7 +79,7 @@ def load_unit_costs(path: Path = COSTS_FILE) -> UnitCosts:
 
 
 def unit_cost(costs: UnitCosts, state: TextArray, nhs: IntArray) -> FloatArray:
-    """Dollars per sq ft."""
+    """Unit cost."""
     out = np.zeros(len(state))
     for code in np.unique(state):
         fips = bytes(code)[:2].decode("latin-1")
@@ -93,7 +93,7 @@ def unit_cost(costs: UnitCosts, state: TextArray, nhs: IntArray) -> FloatArray:
 def replace_cost(
     area_sqm: FloatArray, costs: UnitCosts, state: TextArray, nhs: IntArray
 ) -> FloatArray:
-    """Dollars to replace."""
+    """Replace cost."""
     out: FloatArray = sqft_of(area_sqm) * unit_cost(costs, state, nhs)
     return out
 
