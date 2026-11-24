@@ -1,3 +1,5 @@
+import csv
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
@@ -440,6 +442,32 @@ def use_examples(
 
     monkeypatch.setattr(columnar, "build_panel", build)
     monkeypatch.setattr(measured, "FULL_SETTINGS", settings)
+
+
+def test_compute_uses_the_early_panel_it_is_given() -> None:
+    folder = Path(__file__).resolve().parent.parent / "examples"
+    data = measured.read_examples(folder)
+    plain = measured.compute(data, SMALL)
+    early = panel.restrict_dates(data, 2016)
+    recent = (early.year >= 2015).nonzero()[0]
+    rating = early.rating.copy()
+    rating[recent] = 9
+    changed = dataclasses.replace(early, rating=rating)
+    got = measured.compute(
+        data, SMALL, {2016: changed, 2022: panel.restrict_dates(data, 2022)}
+    )
+    last: dict[tuple[str, str], int] = {}
+    with (folder / "panel_sample.csv").open(newline="", encoding="ascii") as f:
+        for row in csv.DictReader(f):
+            year = int(row["year"])
+            if year <= 2016:
+                last[(row["state"], row["structure"])] = max(
+                    year, last.get((row["state"], row["structure"]), 0)
+                )
+    expected = sum(1 for y in last.values() if y >= 2015)
+    assert expected > 0
+    assert got["chain"]["multistep"]["2016"]["n_starts"] == expected
+    assert plain["chain"]["multistep"]["2016"]["n_starts"] != expected
 
 
 def test_evaluate_writes_results_and_prints_a_summary(

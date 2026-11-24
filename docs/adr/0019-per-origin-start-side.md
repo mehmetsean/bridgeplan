@@ -1,6 +1,6 @@
 # 19. Per-origin start side in the evaluation
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

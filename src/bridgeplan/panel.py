@@ -394,8 +394,9 @@ def start_view(latest: Panel, early: Panel, origin: int) -> StartView:
     wanted = mapped * span + early.months()
     have = latest.bridge.astype(np.int64) * span + latest.months()
     at = np.searchsorted(have, wanted)
-    safe = np.minimum(at, len(have) - 1)
-    if (mapped < 0).any() or (have[safe] != wanted).any():
+    safe = np.minimum(at, max(len(have) - 1, 0))
+    missing = len(have) == 0 or (mapped < 0).any() or (have[safe] != wanted).any()
+    if missing:
         raise ValueError(
             "an inspection in the early panel is not in the latest panel."
             " Build both panels from the same files and sample."

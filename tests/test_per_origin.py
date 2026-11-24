@@ -7,24 +7,23 @@ import pytest
 
 from bridgeplan import columnar, multistep, panel
 from bridgeplan.evaluate import split_origin
-from bridgeplan.types import Panel
+from bridgeplan.types import Counts, Panel
 from multi_helpers import slide_model
 from nbi_fixtures import bridge_line
 from origin_helpers import make, obs
 from panel_files import write_all
 
 ORIGIN = 2016
+NOT_IN_LATEST = re.escape("an inspection in the early panel is not in the latest panel")
 
-# Files up to 2016 as they were then.
+# Early files.
 EARLY = [
     obs(0, 2010, 8, 2010), obs(0, 2012, 6, 2012),
     obs(1, 2013, 7, 2013),
     obs(2, 2015, 6, 2015),
 ]  # fmt: skip
 
-# Latest files: a 2018 file corrects inspection 2010 of bridge 0 from 8 to 4,
-# adds an old inspection 2011 of bridge 1 that was not in any file up to 2016,
-# and brings new inspections after the origin.
+# Later correction.
 LATEST = [
     obs(0, 2010, 4, 2018), obs(0, 2012, 6, 2012),
     obs(1, 2011, 5, 2018), obs(1, 2013, 7, 2013),
@@ -103,8 +102,8 @@ def test_same_panel_on_both_sides_changes_nothing() -> None:
 def test_restrict_dates_keeps_rows_dated_up_to_the_year() -> None:
     latest = make(LATEST)
     early = panel.restrict_dates(latest, 2016)
-    assert early.year.max() <= 2016
-    assert len(early) == 5
+    assert early.bridge.tolist() == [0, 0, 1, 1, 2]
+    assert early.year.tolist() == [2010, 2012, 2011, 2013, 2015]
     view = panel.start_view(latest, early, 2016)
     assert view.usable.all()
     assert view.begin.rating.tolist() == latest.rating.tolist()
@@ -176,3 +175,27 @@ def test_files_with_a_later_correction_do_not_reach_the_training_row(
     train = split_origin(seen, ORIGIN).train
     assert train.end_year.tolist() == [2015]
     assert train.start_rating.tolist() == [8]
+
+
+def test_empty_latest_panel_with_early_rows_is_an_error() -> None:
+    latest = panel.empty_panel(1.0, None, Counts({}))
+    early = make([obs(0, 2010, 8, 2010)])
+    with pytest.raises(
+        ValueError,
+        match=re.escape("an inspection in the early panel is not in the latest panel"),
+    ):
+        panel.start_view(latest, early, ORIGIN)
+
+
+def test_outcome_never_lands_on_an_unusable_row_dated_up_to_the_origin() -> None:
+    latest = make([obs(0, 2015, 7, 2015), obs(0, 2016, 7, 2018), obs(0, 2019, 4, 2019)])
+    view = panel.start_view(latest, make([obs(0, 2015, 7, 2015)]), ORIGIN)
+    assert view.usable.tolist() == [True, False, True]
+    start = multistep.start_rows(latest, ORIGIN, view)
+    assert start.tolist() == [0]
+    out, months = multistep.outcome_rows(latest, start)
+    assert out.tolist() == [2]
+    assert months.tolist() == [48]
+    result = multistep.check_origin(latest, slide_model(0.1), ORIGIN, view)
+    assert (result.n_starts, result.n_no_outcome) == (1, 0)
+    assert (result.rows[1].n, result.rows[1].n_poor) == (1, 1)

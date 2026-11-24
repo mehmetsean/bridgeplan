@@ -3,7 +3,7 @@ import numpy as np
 from bridgeplan import panel
 from bridgeplan.types import NARROW, Counts, Panel
 
-# bridge, year, month, rating, file year, built, rebuilt
+# Column order.
 Obs = tuple[int, int, int, int, int, int, int]
 
 
