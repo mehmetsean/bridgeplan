@@ -196,7 +196,10 @@ def run_evaluate(
                 f"the panel has no inspections in {need}."
                 " Run bridgeplan fetch for 2000 to 2025 first."
             )
-        block = measured.compute(built, measured.FULL_SETTINGS)
+        settings = measured.FULL_SETTINGS
+        found = sorted(set(settings.origins) | set(settings.multi_origins))
+        early = {o: columnar.build_panel(zips, sample, o) for o in found}
+        block = measured.compute(built, settings, early)
         block["inputs"] = {
             "sample": sample,
             "years": sorted(zips),

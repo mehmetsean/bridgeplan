@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 import bridgeplan
-from bridgeplan import cache, cli, columnar, evaluate, fetch, measured, nbi
+from bridgeplan import cache, cli, columnar, evaluate, fetch, measured, nbi, panel
 from bridgeplan.markov import EmControl
 from nbi_fixtures import bridge_line, write_zip
 from panel_same import assert_same_panel
@@ -425,10 +425,20 @@ SMALL = measured.Settings(
 
 
 def use_examples(
-    monkeypatch: pytest.MonkeyPatch, settings: measured.Settings = SMALL
+    monkeypatch: pytest.MonkeyPatch,
+    settings: measured.Settings = SMALL,
+    calls: list[int | None] | None = None,
 ) -> None:
     data = measured.read_examples(Path(__file__).resolve().parent.parent / "examples")
-    monkeypatch.setattr(columnar, "build_panel", lambda zips, sample: data)
+
+    def build(zips: Any, sample: float, max_file_year: int | None = None) -> Any:
+        if calls is not None:
+            calls.append(max_file_year)
+        if max_file_year is None:
+            return data
+        return panel.restrict_dates(data, max_file_year)
+
+    monkeypatch.setattr(columnar, "build_panel", build)
     monkeypatch.setattr(measured, "FULL_SETTINGS", settings)
 
 
@@ -439,9 +449,11 @@ def test_evaluate_writes_results_and_prints_a_summary(
 ) -> None:
     pins = make_zips(tmp_path)
     pass_gate(monkeypatch)
-    use_examples(monkeypatch)
+    calls: list[int | None] = []
+    use_examples(monkeypatch, calls=calls)
     out = tmp_path / "new" / "eval"
     assert cli.run_evaluate(str(tmp_path), 0.0025, str(out), pins) == 0
+    assert calls == [None, 2016, 2022]
     text = capsys.readouterr().out
     assert "window 2023 to 2025" in text
     assert "cohort minus persistence, log loss" in text
