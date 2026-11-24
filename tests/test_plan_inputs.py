@@ -89,9 +89,13 @@ def test_unit_cost_picks_nhs_column_when_item_104_is_one() -> None:
     assert got.tolist() == [246.0, 215.0, 410.0]
 
 
-def test_unit_cost_unknown_state_is_an_error() -> None:
-    with pytest.raises(ValueError, match=re.escape("no unit cost for state code '78'")):
-        unit_cost(load_unit_costs(), states(b"780"), ints(1))
+@pytest.mark.parametrize("fips", ["60", "66", "69", "78"])
+def test_unit_cost_unknown_state_is_an_error(fips: str) -> None:
+    code = f"{fips}0".encode()
+    with pytest.raises(
+        ValueError, match=re.escape(f"no unit cost for state code '{fips}'")
+    ):
+        unit_cost(load_unit_costs(), states(code), ints(1))
 
 
 def test_unit_cost_empty_input() -> None:
