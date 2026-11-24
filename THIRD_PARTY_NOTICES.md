@@ -4,7 +4,7 @@ The all rights reserved notice in LICENSE covers bridgeplan's own code and text.
 
 ## Data
 
-- FHWA National Bridge Inventory files (https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm) and the FHWA unit cost table (https://www.fhwa.dot.gov/bridge/nbi/sd2025.cfm). The repo holds no NBI file. It holds a 0.25 percent sample in examples/ and a 52-row CSV of unit costs. No license text was found on these pages. bridgeplan makes no claim about their license status. Source, retrieval date and changes made are in [DATA.md](DATA.md) and [docs/unit_costs.md](docs/unit_costs.md).
+- FHWA National Bridge Inventory files (https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm) and the FHWA unit cost table (https://www.fhwa.dot.gov/bridge/nbi/sd2025.cfm). The repo holds no NBI file. It holds a hash sample of bridges in examples/ and a 52-row CSV of unit costs. No license text was found on these pages. bridgeplan makes no claim about their license status. Source, retrieval date and changes made are in [DATA.md](DATA.md) and [docs/unit_costs.md](docs/unit_costs.md).
 
 ## Runtime dependencies
 

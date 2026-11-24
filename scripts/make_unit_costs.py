@@ -1,13 +1,4 @@
-"""Read the FHWA unit cost page and write or check the CSV.
-
-Usage:
-  python scripts/make_unit_costs.py build PAGE.html [--out PATH]
-  python scripts/make_unit_costs.py check PAGE.html [--csv PATH]
-
-PAGE.html is a saved copy of https://www.fhwa.dot.gov/bridge/nbi/sd2025.cfm.
-The page is read as text only. check needs the saved page, which the repo
-does not hold, so CI runs only the fixture test.
-"""
+"""Unit costs."""
 
 import argparse
 import csv
@@ -34,6 +25,7 @@ FIPS = {
 }  # fmt: skip
 HEADER = ["fips", "state", "nhs_usd_per_sqft", "non_nhs_usd_per_sqft"]
 TOLERANCE = 0.03
+EXPECTED_ROWS = 52
 
 
 class Tables(HTMLParser):
@@ -41,6 +33,7 @@ class Tables(HTMLParser):
         super().__init__()
         self.tables: dict[str, list[list[str]]] = {}
         self.name = ""
+        self.tables[""] = []
         self.row: list[str] | None = None
         self.cell: str | None = None
 
@@ -89,13 +82,15 @@ def used_costs(rows: list[list[str]], table: str) -> dict[str, int]:
     return out
 
 
-def parse_page(text: str) -> list[list[str]]:
+def parse_page(text: str, rows: int = EXPECTED_ROWS) -> list[list[str]]:
     parser = Tables()
     parser.feed(text)
     nhs = used_costs(parser.tables.get("a", []), "a")
     non = used_costs(parser.tables.get("b", []), "b")
     if set(nhs) != set(non):
         raise ValueError("tables a and b list different states")
+    if len(nhs) != rows:
+        raise ValueError(f"expected {rows} states, got {len(nhs)}")
     names = sorted(nhs, key=lambda n: FIPS[n])
     return [[FIPS[n], n, str(nhs[n]), str(non[n])] for n in names]
 
@@ -113,11 +108,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("mode", choices=["build", "check"])
     ap.add_argument("page", type=Path)
     ap.add_argument("--out", "--csv", dest="csv", type=Path)
+    ap.add_argument("--rows", type=int, default=EXPECTED_ROWS)
     args = ap.parse_args(argv)
     default = Path(__file__).resolve().parent.parent
     path = args.csv or default / "src/bridgeplan/data/fhwa_unit_costs_2025.csv"
     try:
-        text = to_csv(parse_page(args.page.read_text(encoding="utf-8")))
+        text = to_csv(parse_page(args.page.read_text(encoding="utf-8"), args.rows))
     except (ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

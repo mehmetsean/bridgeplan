@@ -253,3 +253,26 @@ def test_construction_rejects_a_huge_integer() -> None:
         ValueError, match=re.escape("time_limit must be finite, got a huge number")
     ):
         Assumptions(time_limit=10**400)
+
+
+@pytest.mark.parametrize(
+    ("levels", "message"),
+    [
+        (None, "budget_levels must be a list, got None"),
+        (5, "budget_levels must be a list, got 5"),
+        (("a",), "budget_levels must be a number, got 'a'"),
+        ((1.0, None), "budget_levels must be a number, got None"),
+        ((True,), "budget_levels must be a number, got True"),
+    ],
+)
+def test_construction_rejects_bad_budget_levels(levels: Any, message: str) -> None:
+    with pytest.raises(ValueError, match=re.escape(message)):
+        Assumptions(budget_levels=levels)
+
+
+@pytest.mark.parametrize("bad", [None, True, "0.5"])
+def test_construction_rejects_non_numbers(bad: Any) -> None:
+    with pytest.raises(
+        ValueError, match=re.escape(f"rehab_ratio must be a number, got {bad!r}")
+    ):
+        Assumptions(rehab_ratio=bad)

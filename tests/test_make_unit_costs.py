@@ -31,13 +31,13 @@ def load() -> ModuleType:
 
 def test_fixture_page_gives_the_expected_csv() -> None:
     script = load()
-    rows = script.parse_page(PAGE.read_text(encoding="utf-8"))
+    rows = script.parse_page(PAGE.read_text(encoding="utf-8"), 3)
     assert script.to_csv(rows) == EXPECTED
 
 
 def test_fixture_values_match_the_committed_csv() -> None:
     costs = load_unit_costs()
-    for fips, name, nhs, non in load().parse_page(PAGE.read_text(encoding="utf-8")):
+    for fips, name, nhs, non in load().parse_page(PAGE.read_text(encoding="utf-8"), 3):
         assert costs.names[fips] == name
         assert (costs.nhs[fips], costs.non_nhs[fips]) == (int(nhs), int(non))
 
@@ -45,15 +45,15 @@ def test_fixture_values_match_the_committed_csv() -> None:
 def test_build_then_check(tmp_path: Path) -> None:
     script = load()
     out = tmp_path / "c.csv"
-    assert script.main(["build", str(PAGE), "--out", str(out)]) == 0
+    assert script.main(["build", str(PAGE), "--out", str(out), "--rows", "3"]) == 0
     assert out.read_text(encoding="utf-8") == EXPECTED
-    assert script.main(["check", str(PAGE), "--csv", str(out)]) == 0
+    assert script.main(["check", str(PAGE), "--csv", str(out), "--rows", "3"]) == 0
     out.write_text(EXPECTED.replace("246", "247"), encoding="utf-8")
-    assert script.main(["check", str(PAGE), "--csv", str(out)]) == 1
+    assert script.main(["check", str(PAGE), "--csv", str(out), "--rows", "3"]) == 1
 
 
 def test_check_defaults_to_the_committed_csv() -> None:
-    assert load().main(["check", str(PAGE)]) == 1
+    assert load().main(["check", str(PAGE), "--rows", "3"]) == 1
 
 
 def test_missing_page_is_a_clean_error(
@@ -89,3 +89,21 @@ def test_tables_with_different_states() -> None:
 def test_no_tables() -> None:
     with pytest.raises(ValueError, match=re.escape("table a: no Totals row")):
         load().parse_page("<html></html>")
+
+
+def test_row_count_must_be_52() -> None:
+    text = PAGE.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match=re.escape("expected 52 states, got 3")):
+        load().parse_page(text)
+
+
+def test_row_before_any_table_is_not_a_crash() -> None:
+    with pytest.raises(ValueError, match=re.escape("table a: no Totals row")):
+        load().parse_page("<tr><td>x</td></tr>")
+
+
+def test_wrong_row_count_on_the_command_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert load().main(["check", str(PAGE)]) == 1
+    assert "error: expected 52 states, got 3" in capsys.readouterr().err

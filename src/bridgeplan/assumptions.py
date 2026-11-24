@@ -41,6 +41,10 @@ class Assumptions:
             "time_limit": self.time_limit,
             "gap": self.gap,
         }
+        if not isinstance(self.budget_levels, tuple | list):
+            raise ValueError(
+                f"budget_levels must be a list, got {self.budget_levels!r}"
+            )
         for name, value in (
             *floats.items(),
             *(("budget_levels", v) for v in self.budget_levels),
@@ -77,6 +81,8 @@ def no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def as_float(name: str, value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"{name} must be a number, got {value!r}")
     try:
         out = float(value)
     except OverflowError:
