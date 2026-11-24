@@ -1,3 +1,5 @@
+import csv
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
@@ -6,7 +8,7 @@ from typing import Any
 import pytest
 
 import bridgeplan
-from bridgeplan import cache, cli, columnar, evaluate, fetch, measured, nbi
+from bridgeplan import cache, cli, columnar, evaluate, fetch, measured, nbi, panel
 from bridgeplan.markov import EmControl
 from nbi_fixtures import bridge_line, write_zip
 from panel_same import assert_same_panel
@@ -425,11 +427,47 @@ SMALL = measured.Settings(
 
 
 def use_examples(
-    monkeypatch: pytest.MonkeyPatch, settings: measured.Settings = SMALL
+    monkeypatch: pytest.MonkeyPatch,
+    settings: measured.Settings = SMALL,
+    calls: list[int | None] | None = None,
 ) -> None:
     data = measured.read_examples(Path(__file__).resolve().parent.parent / "examples")
-    monkeypatch.setattr(columnar, "build_panel", lambda zips, sample: data)
+
+    def build(zips: Any, sample: float, max_file_year: int | None = None) -> Any:
+        if calls is not None:
+            calls.append(max_file_year)
+        if max_file_year is None:
+            return data
+        return panel.restrict_dates(data, max_file_year)
+
+    monkeypatch.setattr(columnar, "build_panel", build)
     monkeypatch.setattr(measured, "FULL_SETTINGS", settings)
+
+
+def test_compute_uses_the_early_panel_it_is_given() -> None:
+    folder = Path(__file__).resolve().parent.parent / "examples"
+    data = measured.read_examples(folder)
+    plain = measured.compute(data, SMALL)
+    early = panel.restrict_dates(data, 2016)
+    recent = (early.year >= 2015).nonzero()[0]
+    rating = early.rating.copy()
+    rating[recent] = 9
+    changed = dataclasses.replace(early, rating=rating)
+    got = measured.compute(
+        data, SMALL, {2016: changed, 2022: panel.restrict_dates(data, 2022)}
+    )
+    last: dict[tuple[str, str], int] = {}
+    with (folder / "panel_sample.csv").open(newline="", encoding="ascii") as f:
+        for row in csv.DictReader(f):
+            year = int(row["year"])
+            if year <= 2016:
+                last[(row["state"], row["structure"])] = max(
+                    year, last.get((row["state"], row["structure"]), 0)
+                )
+    expected = sum(1 for y in last.values() if y >= 2015)
+    assert expected > 0
+    assert got["chain"]["multistep"]["2016"]["n_starts"] == expected
+    assert plain["chain"]["multistep"]["2016"]["n_starts"] != expected
 
 
 def test_evaluate_writes_results_and_prints_a_summary(
@@ -439,9 +477,11 @@ def test_evaluate_writes_results_and_prints_a_summary(
 ) -> None:
     pins = make_zips(tmp_path)
     pass_gate(monkeypatch)
-    use_examples(monkeypatch)
+    calls: list[int | None] = []
+    use_examples(monkeypatch, calls=calls)
     out = tmp_path / "new" / "eval"
     assert cli.run_evaluate(str(tmp_path), 0.0025, str(out), pins) == 0
+    assert calls == [None, 2016, 2022]
     text = capsys.readouterr().out
     assert "window 2023 to 2025" in text
     assert "cohort minus persistence, log loss" in text

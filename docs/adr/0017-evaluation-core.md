@@ -30,6 +30,6 @@ Splitting is O(m) for m transitions. Scoring is O(n k) per model for n test rows
 
 ## Limits
 
-- The start side of a test transition comes from the transitions given. The per-origin panel dedup that keeps it at the version from files up to T0 belongs to the panel build; this module cannot check it.
+- `split_origin` uses the transitions it is given. The per-origin start side, which keeps each start inspection at the version from files up to T0, is built in the panel and is described in ADR 19.
 - The window length of 3 years and the three origins are fixed. A window with no scorable rows is an error, not a silent skip.
 - The other work-flag sensitivity rows (any rise of 1 or more; Items 27 and 106 only) and the intervals are in ADR 18.

@@ -6,7 +6,7 @@ kappa grid) and the full run written by `bridgeplan evaluate`.
 
 import csv
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from importlib import resources
 from pathlib import Path
@@ -140,35 +140,51 @@ def multi_dict(res: multistep.MultiResult) -> dict[str, Any]:
     }
 
 
-def compute(data: Panel, settings: Settings) -> dict[str, Any]:
+def origin_views(
+    data: Panel, origins: Iterable[int], early: Mapping[int, Panel] | None
+) -> dict[int, panel.StartView]:
+    """Start views."""
+    views = {}
+    for o in origins:
+        found = panel.restrict_dates(data, o) if early is None else early[o]
+        views[o] = panel.start_view(data, found, o)
+    return views
+
+
+def compute(
+    data: Panel, settings: Settings, early: Mapping[int, Panel] | None = None
+) -> dict[str, Any]:
     """The measured run on a panel. Values are plain JSON types."""
     out: dict[str, Any] = {"schema": SCHEMA, "settings": settings.describe()}
-    main = panel.transitions(data, "main")
+    all_origins = sorted(set(settings.origins) | set(settings.multi_origins))
+    views = origin_views(data, all_origins, early)
+    main = {o: panel.transitions(data, "main", views[o]) for o in all_origins}
     base_part: dict[str, Any] = {"windows": {}, "sensitivity": {}}
     chain_part: dict[str, Any] = {"windows": {}, "sensitivity": {}, "multistep": {}}
     counts: dict[str, Any] = {"rows": len(data), "bridges": data.n_bridges}
     counts["transitions"] = {}
     for rule in RULES:
-        tr = main if rule == "main" else panel.transitions(data, rule)
+        latest = panel.transitions(data, rule)
         counts["transitions"][rule] = {
-            "n": len(tr),
-            "work": int(tr.work.sum()),
+            "n": len(latest),
+            "work": int(latest.work.sum()),
         }
         if rule == "main":
             continue
         for o in settings.origins:
+            tr = panel.transitions(data, rule, views[o])
             res = evaluate.evaluate_origin(
                 tr, o, settings.kappas, settings.control, draws=0
             )
             b, c = split_window(res)
             base_part["sensitivity"].setdefault(rule, {})[str(o)] = b
             chain_part["sensitivity"].setdefault(rule, {})[str(o)] = c
-    for o in sorted(set(settings.origins) | set(settings.multi_origins)):
-        split = evaluate.split_origin(main, o)
+    for o in all_origins:
+        split = evaluate.split_origin(main[o], o)
         fitted = evaluate.fit_models(split, settings.kappas, settings.control)
         if o in settings.origins:
             res = evaluate.evaluate_origin(
-                main,
+                main[o],
                 o,
                 settings.kappas,
                 settings.control,
@@ -181,7 +197,7 @@ def compute(data: Panel, settings: Settings) -> dict[str, Any]:
             chain_part["windows"][str(o)] = c
         if o in settings.multi_origins:
             cohort = cast(CohortModel, fitted[1]["cohort"])
-            result = multistep.check_origin(data, cohort, o)
+            result = multistep.check_origin(data, cohort, o, views[o])
             chain_part["multistep"][str(o)] = multi_dict(result)
     out["panel"] = counts
     out["baselines"] = base_part

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from bridgeplan import metrics
-from bridgeplan.panel import pair_work
+from bridgeplan.panel import StartView, pair_work
 from bridgeplan.risk import pof
 from bridgeplan.types import (
     POOR_MAX,
@@ -54,14 +54,19 @@ class MultiResult:
     rows: tuple[MultiRow, ...]
 
 
-def start_rows(panel: Panel, origin: int) -> IntArray:
+def start_rows(panel: Panel, origin: int, view: StartView | None = None) -> IntArray:
+    """Usable starts."""
     year = panel.year.astype(np.int64)
-    seen = np.flatnonzero(year <= origin)
+    first = panel if view is None else view.begin
+    known = year <= origin
+    if view is not None:
+        known &= view.usable
+    seen = np.flatnonzero(known)
     bridge = panel.bridge[seen]
     last = np.ones(len(seen), dtype=np.bool_)
     last[:-1] = bridge[1:] != bridge[:-1]
     rows = seen[last]
-    ok = (year[rows] >= origin - 1) & (panel.rating[rows] > POOR_MAX)
+    ok = (year[rows] >= origin - 1) & (first.rating[rows] > POOR_MAX)
     out: IntArray = rows[ok]
     return out
 
@@ -91,11 +96,13 @@ def rounded_years(months: IntArray) -> IntArray:
     return out
 
 
-def work_between(panel: Panel, start: IntArray, end: IntArray) -> BoolArray:
+def work_between(
+    panel: Panel, start: IntArray, end: IntArray, begin: Panel | None = None
+) -> BoolArray:
     """True when a pair of consecutive rows from start up to end has work."""
     here = np.arange(len(panel) - 1)
     same = panel.bridge[1:] == panel.bridge[:-1]
-    flag = same & pair_work(panel, here, here + 1)
+    flag = same & pair_work(panel, here, here + 1, "main", begin)
     total = np.concatenate([[0], np.cumsum(flag)])
     out: BoolArray = (total[end] - total[start]) > 0
     return out
@@ -137,18 +144,22 @@ def score_row(label: str, p: FloatArray, poor: BoolArray, rating: IntArray) -> M
 
 
 def check_origin(
-    panel: Panel, model: MarkovModel | CohortModel, origin: int
+    panel: Panel,
+    model: MarkovModel | CohortModel,
+    origin: int,
+    view: StartView | None = None,
 ) -> MultiResult:
-    start = start_rows(panel, origin)
+    first = panel if view is None else view.begin
+    start = start_rows(panel, origin, view)
     out, months = outcome_rows(panel, start)
     h = rounded_years(months)
     keep = (out >= 0) & (h >= MIN_YEARS) & (h <= MAX_YEARS)
     s, o, h = start[keep], out[keep], h[keep]
-    steps = pof(model, bridge_table(panel, s), MAX_YEARS)
+    steps = pof(model, bridge_table(first, s), MAX_YEARS)
     p = steps[np.arange(len(s)), h - 1]
     poor = panel.rating[o] <= POOR_MAX
-    rating = panel.rating[s].astype(np.int64)
-    worked = work_between(panel, s, o)
+    rating = first.rating[s].astype(np.int64)
+    worked = work_between(panel, s, o, first)
     no_work = ~worked
     rows = (
         score_row("no_work", p[no_work], poor[no_work], rating[no_work]),
