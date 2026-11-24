@@ -1,0 +1,156 @@
+from dataclasses import dataclass, replace
+
+import numpy as np
+
+from bridgeplan.plan_inputs import UnitCosts, replace_cost
+from bridgeplan.risk import ActionEffect, ActionEffects, pof
+from bridgeplan.types import (
+    POOR_MAX,
+    BoolArray,
+    BridgeTable,
+    CohortModel,
+    FloatArray,
+    IntArray,
+    MarkovModel,
+    TextArray,
+)
+
+PLAN_YEARS = 10
+REPLACE = 0
+REHAB = 1
+
+
+@dataclass(frozen=True)
+class Options:
+    """Option rows."""
+
+    bridge: IntArray
+    action: IntArray
+    year: IntArray
+    cost: FloatArray
+    benefit: FloatArray
+
+    def __len__(self) -> int:
+        return len(self.bridge)
+
+
+def need_plan_fields(table: BridgeTable) -> tuple[FloatArray, IntArray, TextArray]:
+    if table.deck_area is None or table.nhs is None or table.state is None:
+        raise ValueError("table needs deck_area, nhs and state")
+    return table.deck_area, table.nhs, table.state
+
+
+def poor_after(
+    model: MarkovModel | CohortModel,
+    table: BridgeTable,
+    effect: ActionEffect,
+    action: int,
+    year: int,
+    start_year: int,
+    horizon: int,
+) -> FloatArray:
+    """Poor shares."""
+    now = start_year + year - 1
+    left = horizon - year
+    out = np.zeros((len(table), left + 1))
+    built = np.full(len(table), now) if action == REPLACE else table.year_built
+    for rating in np.flatnonzero(effect.probs):
+        if rating <= POOR_MAX:
+            out[:, 0] += effect.probs[rating]
+        if left == 0:
+            continue
+        moved = replace(
+            table,
+            rating=np.full(len(table), rating, dtype=np.int64),
+            year=np.full(len(table), now, dtype=np.int64),
+            year_built=built,
+        )
+        steps = model.propagate(moved, left)
+        poor = steps[:, :, : POOR_MAX + 1].sum(axis=2)
+        out[:, 1:] += effect.probs[rating] * poor
+    return out
+
+
+def build_options(
+    model: MarkovModel | CohortModel,
+    table: BridgeTable,
+    effects: ActionEffects,
+    costs: UnitCosts,
+    start_year: int,
+    tail_years: int,
+    rehab_ratio: float,
+) -> Options:
+    """Cost, benefit."""
+    area, nhs, state = need_plan_fields(table)
+    horizon = PLAN_YEARS + tail_years
+    base = pof(model, table, horizon, start_year)
+    full = replace_cost(area, costs, state, nhs)
+    parts: list[Options] = []
+    n = len(table)
+    for action, effect, price in (
+        (REPLACE, effects.replace, full),
+        (REHAB, effects.rehab, full * rehab_ratio),
+    ):
+        for year in range(1, PLAN_YEARS + 1):
+            after = poor_after(model, table, effect, action, year, start_year, horizon)
+            gain = (base[:, year - 1 :] - after).sum(axis=1) * area
+            parts.append(
+                Options(
+                    bridge=np.arange(n, dtype=np.int64),
+                    action=np.full(n, action, dtype=np.int64),
+                    year=np.full(n, year, dtype=np.int64),
+                    cost=price,
+                    benefit=gain,
+                )
+            )
+    return join(parts)
+
+
+def join(parts: list[Options]) -> Options:
+    return Options(
+        bridge=np.concatenate([p.bridge for p in parts]),
+        action=np.concatenate([p.action for p in parts]),
+        year=np.concatenate([p.year for p in parts]),
+        cost=np.concatenate([p.cost for p in parts]),
+        benefit=np.concatenate([p.benefit for p in parts]),
+    )
+
+
+def pick(options: Options, keep: BoolArray | IntArray) -> Options:
+    return Options(
+        options.bridge[keep],
+        options.action[keep],
+        options.year[keep],
+        options.cost[keep],
+        options.benefit[keep],
+    )
+
+
+def prune(options: Options) -> Options:
+    """Prune options."""
+    useful = pick(options, options.benefit > 0)
+    if len(useful) == 0:
+        return useful
+    group = useful.bridge * (PLAN_YEARS + 1) + useful.year
+    order = np.lexsort((-useful.benefit, useful.cost, group))
+    sure = pick(useful, order)
+    group = group[order]
+    _, rank = np.unique(sure.benefit, return_inverse=True)
+    top = int(rank.max()) + 1
+    _, gid = np.unique(group, return_inverse=True)
+    key = gid.astype(np.int64) * (top + 1) + rank + 1
+    running = np.maximum.accumulate(key)
+    before = np.concatenate([[0], running[:-1]])
+    floor = gid.astype(np.int64) * (top + 1)
+    before = np.maximum(before, floor)
+    return pick(sure, key > before)
+
+
+def base_budget(replace_cost_each: FloatArray, rating: IntArray) -> float:
+    """Yearly dollars."""
+    poor = rating <= POOR_MAX
+    return float(replace_cost_each[poor].sum()) / PLAN_YEARS
+
+
+def budgets(base: float, level: float) -> FloatArray:
+    return np.full(PLAN_YEARS, base * level)

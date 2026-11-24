@@ -1,0 +1,15 @@
+{
+  "source_url": "https://www.fhwa.dot.gov/bridge/nbi/sd2025.cfm",
+  "retrieved": "2026-11-24",
+  "page_updated": "06/26/2026",
+  "page_sha256": "6001cc4383fdb5352ba4653a80f57e2f47ec5b5d7fadb532219025f96c5515a3",
+  "page_bytes": 55693,
+  "csv_sha256": "cdb4bef0412ae0ca947166dc549a438da071e10cc9b39fdb7a817c47cbf94b91",
+  "rows": 52,
+  "columns": {
+    "nhs_usd_per_sqft": "Cost Used For 2025 Estimates, NHS table",
+    "non_nhs_usd_per_sqft": "Cost Used For 2025 Estimates, non-NHS table"
+  },
+  "source": "FHWA",
+  "license_note": "Values are FHWA data and are not covered by the repo license."
+}

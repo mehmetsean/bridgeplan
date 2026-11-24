@@ -10,6 +10,13 @@ This file is a short version. The full record (page update dates, the notice fro
 - FHWA says the data may be corrected during the year and should not be used for route clearance.
 - The zips are not part of this repo. Get them with `bridgeplan fetch`, which checks each sha256 pin.
 
+## FHWA bridge replacement unit costs 2025
+
+- Page: https://www.fhwa.dot.gov/bridge/nbi/sd2025.cfm, retrieved 2026-11-24.
+- File: `src/bridgeplan/data/fhwa_unit_costs_2025.csv` (the "Cost Used For 2025 Estimates" values, NHS and non-NHS, 52 rows), with the source record in `src/bridgeplan/data/fhwa_unit_costs_2025.json`.
+- The all rights reserved notice of this repo does not cover the FHWA values. No license text was found on the page, and this file makes no claim about its license status.
+- Details, the page sha256 and the checks: [docs/unit_costs.md](docs/unit_costs.md).
+
 ## examples/
 
 - What: a 0.25 percent sample of bridges, routine inspections only, in `examples/panel_sample.csv`, with `README.txt` and `manifest.json`.

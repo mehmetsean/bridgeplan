@@ -2,7 +2,7 @@
 
 Planned: bridge deterioration forecasts and budget-limited work plans from public FHWA National Bridge Inventory data, to be measured on forward holdout years.
 
-Status: early. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). The NBI reader (field table, record parser and layout gate), `bridgeplan fetch` and `bridgeplan build` exist. The fields, units and measured file sizes are in [docs/nbi_fields.md](docs/nbi_fields.md). No model or planner exists yet.
+Status: early. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). The NBI reader (field table, record parser and layout gate), `bridgeplan fetch` and `bridgeplan build` exist. The fields, units and measured file sizes are in [docs/nbi_fields.md](docs/nbi_fields.md). The Markov models, the evaluation, the deck area and FHWA state unit costs, `assumptions.json` and the plan options (cost and benefit per bridge, action and year, with pruning and budgets) exist. The solver and the `plan` command do not. Check: `pytest tests/test_options.py tests/test_plan_inputs.py`.
 
 Decision support only, not engineering, legal, tax, accounting or financial advice. Not a bridge inspection, safety assessment or load rating. No guarantee of compliance with any rule or of any result. Not affiliated with or endorsed by FHWA or USDOT.
 
@@ -32,6 +32,10 @@ python -m venv .venv
 ```
 
 CI never downloads NBI files.
+
+## Third-party notices
+
+Data sources and dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [DATA.md](DATA.md).
 
 ## License
 

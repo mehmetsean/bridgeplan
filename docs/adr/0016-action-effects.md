@@ -16,7 +16,7 @@ The plan needs the rating after replacement or rehabilitation, and for each brid
 
 - `Transitions` gains `new_built` and `new_reconstructed` (Item 27 or 106 differs between the two inspections), `deck_area` (square meters), `nhs` and `state`, all from the start inspection. The panel already holds every column, so the npz cache does not change.
 - Deck area is (Item 49 / 10) x (Item 52 / 10). A culvert with Item 52 at 0 uses Item 32 instead, as in the Item 32 and Item 52 text quoted in docs/nbi_fields.md.
-- `BridgeTable` gains `deck_area`, `nhs` and `state`. They default to None so existing callers keep working, and `table_of` fills them from `Transitions`. The state unit cost table itself comes with the plan PR.
+- `BridgeTable` gains `deck_area`, `nhs` and `state`. They default to None so existing callers keep working, and `table_of` fills them from `Transitions`. The state unit cost table is in ADR 20.
 - `risk.action_effects(train, min_cases=500, last_year=None)` returns a frozen `ActionEffects` with one `ActionEffect` per action: the rating distribution after the action (10 values), the case count and a fall-back flag. Replacement cases are rows with `new_built`. Rehabilitation cases are rows with `new_reconstructed` and not `new_built`, so a row counts once. The rating is the one at the later inspection.
 - Only rows with `end_year <= last_year` count, so the caller passes the training origin. The function takes the rows as given; the time split belongs to evaluate.
 - Below 500 cases an action gets all weight on rating 9 (replace) or 7 (rehab) and `fallback` is true. At 500 it is empirical. Counts are returned so the report can print them.

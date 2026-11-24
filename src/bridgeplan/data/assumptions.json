@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "assumptions": {
+    "tail_years": {
+      "value": 10,
+      "note": "Years after the plan counted in risk. An assumption, no source."
+    },
+    "rehab_ratio": {
+      "value": 0.68,
+      "note": "Rehab cost over replacement cost, the ratio FHWA uses."
+    },
+    "plan_sample": {
+      "value": 0.05,
+      "note": "Share of 2025 bridges in the plan, chosen by hash."
+    },
+    "budget_levels": {
+      "value": [
+        0.25,
+        0.5,
+        1.0,
+        1.5,
+        2.0
+      ],
+      "note": "Multiples of the base budget, which replaces every poor bridge."
+    },
+    "time_limit": {
+      "value": 300.0,
+      "note": "MILP time limit in seconds."
+    },
+    "gap": {
+      "value": 0.0001,
+      "note": "MILP relative gap."
+    },
+    "seed": {
+      "value": 1,
+      "note": "Solver seed."
+    },
+    "min_cases": {
+      "value": 500,
+      "note": "Fewest cases for an empirical action effect."
+    },
+    "replace_fallback": {
+      "value": 9,
+      "note": "Rating after replacement below min_cases."
+    },
+    "rehab_fallback": {
+      "value": 7,
+      "note": "Rating after rehabilitation below min_cases."
+    }
+  }
+}
