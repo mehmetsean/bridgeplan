@@ -11,6 +11,7 @@ from test_make_site_data import structure_ids
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
+DASHES = (chr(0x2013), chr(0x2014))
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 CSP = {
     "default-src": "'none'",
@@ -194,7 +195,7 @@ def test_site_text_follows_the_writing_rules() -> None:
     for path in site_files():
         text = path.read_text(encoding="utf-8")
         assert not [c for c in text if unicodedata.category(c) in HIDDEN and c != "\n"]
-        assert not re.search("[–—]", text), path.name
+        assert not [c for c in text if c in DASHES], path.name
         assert not re.search(r"\bwill\b", text, re.I), path.name
         assert text.isascii(), path.name
 
