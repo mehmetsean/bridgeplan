@@ -139,8 +139,11 @@ def percents(args: argparse.Namespace) -> list[float]:
 def check_args(args: argparse.Namespace) -> str | None:
     if not 1 <= args.repeats <= MAX_REPEATS:
         return f"--repeats must be from 1 to {MAX_REPEATS}"
-    if any(p > 100 for p in percents(args)):
+    chosen = percents(args)
+    if any(p > 100 for p in chosen):
         return "--samples must be at most 100 (percent of bridges)"
+    if len(set(chosen)) < len(chosen):
+        return "--samples has a value twice"
     return None
 
 
@@ -323,14 +326,17 @@ def number(value: float) -> str:
 
 def format_run(run: Run) -> list[str]:
     share = run.largest_cost / run.yearly_budget if run.yearly_budget > 0 else math.nan
+    no_lp = math.isnan(run.lp_bound)
+    lp_bound = "n/a" if no_lp else format(run.lp_bound, ".6g")
+    fractional = "n/a" if no_lp else str(run.fractional)
     lines = [
         f"{run.label}, level {run.level:g}: {run.bridges} bridges,"
         f" yearly budget {run.yearly_budget:.6g},"
         f" largest option {run.largest_cost:.6g} ({number(share)} of a year)",
         f"  options {run.options_before} before pruning, {run.options_after} after;"
         f" build {run.build_seconds:.3f} s",
-        f"  LP {run.lp_seconds:.3f} s, bound {run.lp_bound:.6g},"
-        f" fractional bridges F {run.fractional}",
+        f"  LP {run.lp_seconds:.3f} s, bound {lp_bound},"
+        f" fractional bridges F {fractional}",
         f"  MILP status {run.status}, {run.milp_seconds:.3f} s (includes the LP),"
         f" gap {number(run.gap)}, step {run.step},"
         f" heuristic {'yes' if run.heuristic else 'no'}",
@@ -387,6 +393,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             if data is None:
                 print(f"{label}: skipped, it needs --raw (examples hold 0.25 percent)")
                 continue
+            if data.n_bridges == 0:
+                print(
+                    f"bench_plan: the {label} sample holds no bridges", file=sys.stderr
+                )
+                return 2
             case = prepare(data, a, control)
             print(
                 f"{label}: {case.bridges_in_file} bridges in the sample,"

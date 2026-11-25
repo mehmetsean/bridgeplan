@@ -322,6 +322,22 @@ def test_a_used_up_clock_returns_the_greedy_plan_with_the_lp_bound(
     assert found.dual_bound == pytest.approx(lp.bound)
 
 
+def test_a_missing_lp_result_gives_a_nan_bound_and_no_fractional_claim(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    none = np.zeros(0)
+    monkeypatch.setattr(
+        ladder, "solve_lp", lambda o, b, t: LpBound(0.0, 0, False, none, none, False)
+    )
+    options = random_options(8, 3, 1)
+    found = ladder.solve_ladder(
+        options, budget_for(options, 8, 25), SolveSettings(30.0, 0.0, 0)
+    )
+    assert math.isnan(found.lp_bound)
+    assert found.step != "fix_and_solve"
+    assert plan_feasible(options, found.plan, budget_for(options, 8, 25))
+
+
 def test_a_zero_limit_stage_returns_its_start_and_an_open_bound() -> None:
     options = options_of([(0, 0, 1, 1.0, 1.0)])
     start = np.array([0])

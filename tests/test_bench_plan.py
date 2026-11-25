@@ -380,10 +380,28 @@ def test_bad_options_are_usage_errors(capsys: pytest.CaptureFixture[str]) -> Non
     assert "--repeats must be from 1 to 25" in capsys.readouterr().err
     assert bench.main(["--samples", "100.5"]) == 2
     assert "--samples must be at most 100" in capsys.readouterr().err
+    assert bench.main(["--samples", "1", "1.0"]) == 2
+    assert "--samples has a value twice" in capsys.readouterr().err
+    assert bench.main(["--samples", "10", "--ten-percent"]) == 2
+    assert "--samples has a value twice" in capsys.readouterr().err
     with pytest.raises(SystemExit) as e:
         bench.main(["--levels", "0"])
     assert e.value.code == 2
     assert "must be above 0 and finite: '0'" in capsys.readouterr().err
+
+
+def test_a_sample_with_no_bridge_is_a_usage_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    argv = ["--samples", "0.00001", "--no-owner", "--examples", str(EXAMPLES)]
+    assert bench.main(argv) == 2
+    err = capsys.readouterr().err
+    assert "bench_plan: the 1e-05 percent sample holds no bridges" in err
+
+
+def test_a_run_with_no_lp_result_prints_n_a_not_zero() -> None:
+    run = hand_run(lp_bound=math.nan, fractional=0)
+    assert "  LP 0.250 s, bound n/a, fractional bridges F n/a" in bench.format_run(run)
 
 
 def test_the_owner_case_uses_the_largest_sample_in_any_order(

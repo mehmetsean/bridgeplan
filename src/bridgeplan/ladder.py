@@ -242,7 +242,7 @@ def solve_ladder(
         options_after_prune=len(options),
         options_after_fixing=len(rows),
         lp_seconds=lp_seconds,
-        lp_bound=lp.bound + 0.0,
+        lp_bound=lp.bound + 0.0 if lp.optimal else math.nan,
         fractional=lp.fractional,
         step=step,
         heuristic=not done and gap > 0,
