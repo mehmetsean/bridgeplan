@@ -13,24 +13,9 @@ from bridgeplan.markov import EmControl
 from nbi_fixtures import bridge_line, write_zip
 from panel_same import assert_same_panel
 
-COMMANDS = [
-    ["plan", "data/panel.npz"],
-]
-
 
 def test_version() -> None:
     assert bridgeplan.__version__
-
-
-@pytest.mark.parametrize("argv", COMMANDS)
-def test_stub_exits_2_with_message(
-    argv: list[str], capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert cli.main(argv) == 2
-    out = capsys.readouterr()
-    assert out.out == ""
-    assert "not built yet" in out.err
-    assert argv[0] in out.err
 
 
 def test_no_command_is_an_error() -> None:
@@ -40,9 +25,9 @@ def test_no_command_is_an_error() -> None:
 
 
 def test_defaults() -> None:
-    args = cli.build_parser().parse_args(["plan", "p.npz"])
-    assert args.budget_level == 1.0
-    assert args.plan_sample == 0.05
+    args = cli.build_parser().parse_args(["plan"])
+    assert (args.raw, args.out) == ("data/raw", "plan/")
+    assert (args.sample, args.seed, args.budget_level) == (0.05, 1, 1.0)
 
 
 def report(year: int, reasons: tuple[str, ...] = ()) -> nbi.YearReport:

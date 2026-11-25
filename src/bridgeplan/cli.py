@@ -1,15 +1,30 @@
 import argparse
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from bridgeplan import cache, columnar, evaluate, fetch, measured, nbi, panel
+from bridgeplan import (
+    cache,
+    columnar,
+    evaluate,
+    fetch,
+    measured,
+    nbi,
+    outputs,
+    panel,
+    plan_inputs,
+    plan_run,
+)
+from bridgeplan.assumptions import load_assumptions
+from bridgeplan.safe_text import shown
 
 NOT_BUILT = 2
 FETCH_ERROR = 1
 BUILD_ERROR = 1
 EVALUATE_ERROR = 1
+PLAN_ERROR = 1
 MAX_PROBLEMS = 20
 YEAR_DROPPED = 3
 REPRODUCE_FAILED = 1
@@ -21,6 +36,11 @@ REPRODUCE_EPILOG = (
     "--quick recomputes the CI block from the examples folder and compares it with "
     "measured.json (exit 0 same, 1 different or an error). Without --quick the full "
     "run is not built yet (exit 2)."
+)
+PLAN_EPILOG = (
+    "exit codes: 0 done, 1 error, 3 the layout gate dropped at least one year. "
+    "Writes metrics.csv, plan.csv, analysis.md, analysis.html and README.txt in "
+    "--out. Needs the files for 2000 to 2025 in --raw."
 )
 FETCH_EPILOG = (
     "exit codes: 0 all years downloaded and passed the layout gate, "
@@ -54,10 +74,11 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--sample", type=float, default=0.10)
     ev.add_argument("--out", default="eval/")
 
-    plan = sub.add_parser("plan")
-    plan.add_argument("panel")
+    plan = sub.add_parser("plan", epilog=PLAN_EPILOG)
+    plan.add_argument("--raw", default="data/raw")
+    plan.add_argument("--sample", type=float, default=0.05)
+    plan.add_argument("--seed", type=int, default=1)
     plan.add_argument("--budget-level", type=float, default=1.0)
-    plan.add_argument("--plan-sample", type=float, default=0.05)
     plan.add_argument("--out", default="plan/")
 
     reproduce = sub.add_parser("reproduce", epilog=REPRODUCE_EPILOG)
@@ -83,7 +104,7 @@ def run_fetch(years_text: str, out: str) -> int:
 def find_zips(folder: Path) -> dict[int, Path]:
     if not folder.is_dir():
         raise fetch.FetchError(
-            f"folder {folder} does not exist. Run bridgeplan fetch first."
+            f"folder {shown(folder)} does not exist. Run bridgeplan fetch first."
         )
     found = {}
     for year in range(fetch.FIRST_YEAR, fetch.LAST_YEAR + 1):
@@ -92,7 +113,8 @@ def find_zips(folder: Path) -> dict[int, Path]:
             found[year] = path
     if not found:
         raise fetch.FetchError(
-            f"no year zips like 2024.zip in {folder}. Run bridgeplan fetch first."
+            f"no year zips like 2024.zip in {shown(folder)}."
+            " Run bridgeplan fetch first."
         )
     return found
 
@@ -228,6 +250,63 @@ def run_evaluate(
     return YEAR_DROPPED if result.dropped else 0
 
 
+def plan_lines(result: outputs.AnalysisResult) -> list[str]:
+    lines = [
+        f"{r.metrics.method:<17} avoided {r.metrics.avoided:.6g}"
+        f" per dollar {r.metrics.per_dollar:.6g} treated {r.metrics.treated}"
+        for r in result.rows
+    ]
+    m = result.milp
+    lines.append(
+        f"solver {m.status}, gap {m.gap:.3g}, LP bound {result.lp.bound:.6g},"
+        f" fractional bridges {result.lp.fractional}"
+    )
+    return lines
+
+
+def run_plan(
+    raw: str,
+    sample: float,
+    seed: int,
+    level: float,
+    out: str,
+    sources: dict[int, fetch.Source] | None = None,
+) -> int:
+    try:
+        panel.check_sample(sample)
+        assumed = replace(load_assumptions(), plan_sample=sample, seed=seed)
+        plan_run.check_inputs(assumed, level)
+        zips = find_zips(Path(raw))
+        target = Path(out)
+        outputs.check_folder(target)
+        for y, p in zips.items():
+            fetch.verify_file(y, p, sources)
+        result = nbi.apply_gate([fetch.gate_file(y, p) for y, p in zips.items()])
+        print(result.summary())
+        if not result.kept:
+            raise fetch.FetchError(
+                "no year passed the layout gate. Run bridgeplan fetch again."
+            )
+        zips = {y: zips[y] for y in result.kept}
+        data = columnar.build_panel(zips, sample)
+        costs = plan_inputs.load_unit_costs()
+        found = plan_run.run_analysis(data, assumed, level, costs)
+        outputs.write_analysis(target, found)
+    except (fetch.FetchError, outputs.OutputError, ValueError) as e:
+        print(f"bridgeplan plan: {e}", file=sys.stderr)
+        return PLAN_ERROR
+    except OSError as e:
+        print(
+            f"bridgeplan plan: {shown(e)}. Run bridgeplan plan again.",
+            file=sys.stderr,
+        )
+        return PLAN_ERROR
+    for line in plan_lines(found):
+        print(line)
+    print(f"wrote {target}")
+    return YEAR_DROPPED if result.dropped else 0
+
+
 def run_reproduce(quick: bool, examples: str) -> int:
     if not quick:
         print(
@@ -261,7 +340,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_build(args.raw, args.sample, args.out)
     if args.command == "evaluate":
         return run_evaluate(args.raw, args.sample, args.out)
-    if args.command == "reproduce":
-        return run_reproduce(args.quick, args.examples)
-    print(f"bridgeplan {args.command}: not built yet", file=sys.stderr)
-    return NOT_BUILT
+    if args.command == "plan":
+        return run_plan(args.raw, args.sample, args.seed, args.budget_level, args.out)
+    return run_reproduce(args.quick, args.examples)
