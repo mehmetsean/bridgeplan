@@ -1,5 +1,6 @@
 import argparse
 import sys
+import time
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -10,6 +11,7 @@ from bridgeplan import (
     columnar,
     evaluate,
     fetch,
+    full_run,
     measured,
     nbi,
     outputs,
@@ -20,7 +22,7 @@ from bridgeplan import (
 from bridgeplan.assumptions import load_assumptions
 from bridgeplan.safe_text import shown
 
-NOT_BUILT = 2
+USAGE_ERROR = 2
 FETCH_ERROR = 1
 BUILD_ERROR = 1
 EVALUATE_ERROR = 1
@@ -37,7 +39,9 @@ EVALUATE_EPILOG = (
 REPRODUCE_EPILOG = (
     "--quick recomputes the CI block from the examples folder and compares it with "
     "measured.json (exit 0 same, 1 different or an error). Without --quick the full "
-    "run is not built yet (exit 2)."
+    "run reads the zips for 2000 to 2025 in --raw (default data/raw), recomputes "
+    "the full block and compares it with measured.json; --write stores it instead. "
+    "--quick with --raw or --write is a usage error (exit 2)."
 )
 PLAN_EPILOG = (
     "exit codes: 0 done, 1 error, 3 the layout gate dropped at least one year. "
@@ -89,6 +93,8 @@ def build_parser() -> argparse.ArgumentParser:
     reproduce = sub.add_parser("reproduce", epilog=REPRODUCE_EPILOG)
     reproduce.add_argument("--quick", action="store_true")
     reproduce.add_argument("--examples", default="examples")
+    reproduce.add_argument("--raw", help="folder with the zips (default data/raw)")
+    reproduce.add_argument("--write", action="store_true")
     return parser
 
 
@@ -330,19 +336,7 @@ def run_plan(
     return YEAR_DROPPED if result.dropped else 0
 
 
-def run_reproduce(quick: bool, examples: str) -> int:
-    if not quick:
-        print(
-            "bridgeplan reproduce: the full run is not built yet. Use --quick.",
-            file=sys.stderr,
-        )
-        return NOT_BUILT
-    try:
-        expected = measured.load_packaged()
-        problems = measured.compare_blocks(expected, measured.ci_block(Path(examples)))
-    except (measured.MeasuredError, OSError) as e:
-        print(f"bridgeplan reproduce: {shown(e, MESSAGE_LIMIT)}", file=sys.stderr)
-        return REPRODUCE_FAILED
+def report_problems(problems: Sequence[str]) -> int:
     for p in problems[:MAX_PROBLEMS]:
         print(f"bridgeplan reproduce: {shown(p, MESSAGE_LIMIT)}", file=sys.stderr)
     if problems:
@@ -351,8 +345,94 @@ def run_reproduce(quick: bool, examples: str) -> int:
             file=sys.stderr,
         )
         return REPRODUCE_FAILED
-    print("measured.json matches the examples run")
     return 0
+
+
+def full_zips(
+    raw: Path, sources: dict[int, fetch.Source] | None
+) -> tuple[dict[int, Path], dict[int, str]]:
+    """Every year from 2000 to 2025, hash checked and through the gate."""
+    zips = find_zips(raw)
+    years = range(fetch.FIRST_YEAR, fetch.LAST_YEAR + 1)
+    missing = [y for y in years if y not in zips]
+    if missing:
+        raise fetch.FetchError(
+            f"{len(missing)} year zips are missing in {shown(raw)}, the first is"
+            f" {missing[0]}. Run bridgeplan fetch for 2000 to 2025 first."
+        )
+    hashes = {y: fetch.verify_file(y, p, sources) for y, p in zips.items()}
+    result = nbi.apply_gate([fetch.gate_file(y, p) for y, p in zips.items()])
+    print(result.summary())
+    if result.dropped:
+        raise fetch.FetchError(
+            "the layout gate dropped a year, and the full run needs every year."
+            " Run bridgeplan fetch again."
+        )
+    return zips, hashes
+
+
+def progress(text: str) -> None:
+    print(f"bridgeplan reproduce: {text}", file=sys.stderr, flush=True)
+
+
+def run_full(
+    raw: str,
+    write: bool,
+    sources: dict[int, fetch.Source] | None = None,
+    path: Path | None = None,
+    settings: full_run.FullSettings | None = None,
+) -> int:
+    target = path or measured.packaged_path()
+    try:
+        expected = full_run.load_file(target) if write else full_run.load_full(target)
+        started = time.perf_counter()
+        zips, hashes = full_zips(Path(raw), sources)
+        block = full_run.compute(zips, hashes, settings, started=started, note=progress)
+        if write:
+            full_run.write_full(target, block)
+    except (fetch.FetchError, measured.MeasuredError, ValueError) as e:
+        print(f"bridgeplan reproduce: {shown(e, MESSAGE_LIMIT)}", file=sys.stderr)
+        return REPRODUCE_FAILED
+    except OSError as e:
+        print(
+            f"bridgeplan reproduce: {shown(e, MESSAGE_LIMIT)}."
+            " Run bridgeplan reproduce again.",
+            file=sys.stderr,
+        )
+        return REPRODUCE_FAILED
+    for line in summary_lines(block):
+        print(line)
+    for line in full_run.summary_lines(block):
+        print(line)
+    if write:
+        print(f"wrote the full block to {shown(target)}")
+        return 0
+    code = report_problems(full_run.compare_full(expected, block))
+    if code == 0:
+        print("measured.json matches the full run")
+    return code
+
+
+def run_reproduce(quick: bool, examples: str, raw: str | None, write: bool) -> int:
+    if quick and (raw is not None or write):
+        print(
+            "bridgeplan reproduce: --quick reads examples only."
+            " Leave out --raw and --write, or leave out --quick.",
+            file=sys.stderr,
+        )
+        return USAGE_ERROR
+    if not quick:
+        return run_full(raw or "data/raw", write)
+    try:
+        expected = measured.load_packaged()
+        problems = measured.compare_blocks(expected, measured.ci_block(Path(examples)))
+    except (measured.MeasuredError, OSError) as e:
+        print(f"bridgeplan reproduce: {shown(e, MESSAGE_LIMIT)}", file=sys.stderr)
+        return REPRODUCE_FAILED
+    code = report_problems(problems)
+    if code == 0:
+        print("measured.json matches the examples run")
+    return code
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -366,6 +446,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "plan":
         return run_plan(args.raw, args.sample, args.seed, args.budget_level, args.out)
     if args.command == "reproduce":
-        return run_reproduce(args.quick, args.examples)
+        return run_reproduce(args.quick, args.examples, args.raw, args.write)
     print(f"bridgeplan: unknown command {shown(args.command)}", file=sys.stderr)
     return UNKNOWN_COMMAND

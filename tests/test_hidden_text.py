@@ -168,7 +168,12 @@ def test_command_errors_are_escaped(
     clean(capsys.readouterr().err)
     assert cli.run_evaluate(NAME, 0.25, "p", {}) == 1
     clean(capsys.readouterr().err)
-    assert cli.run_reproduce(True, NAME) == 1
+    assert cli.run_reproduce(True, NAME, None, False) == 1
+    plain(capsys.readouterr().err)
+    assert cli.run_full(NAME, False, {}, Path(NAME + "m")) == 1
+    plain(capsys.readouterr().err)
+    Path("m.json").write_text('{"full": {}}', encoding="ascii")
+    assert cli.run_full(NAME, False, {}, Path("m.json")) == 1
     plain(capsys.readouterr().err)
 
 
