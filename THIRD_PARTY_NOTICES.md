@@ -22,7 +22,7 @@ Used only by `tools/browser-check`, never by the package or the demo page. The v
 | Package | Version | License as listed in the lock file |
 |---|---|---|
 | playwright | 1.64.1 | Apache-2.0 |
-| playwright-core | 1.64.1 and 1.65.1 | Apache-2.0 |
+| playwright-core | 1.64.1 | Apache-2.0 |
 | @axe-core/playwright | 4.14.0 | MPL-2.0 |
 | axe-core | 4.14.1 | MPL-2.0 |
 

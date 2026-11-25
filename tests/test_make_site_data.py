@@ -170,7 +170,7 @@ def test_level_block_from_a_hand_made_result() -> None:
     assert block["yearly_budget"] == 100.0
     row = block["methods"]["milp"]
     assert row["spend"] == [40.5, 100.0] + [0.0] * 8
-    assert row["share"] == [0.25] * 10
+    assert row["share"] == pytest.approx([k / 40 for k in range(1, 11)])
     assert row["avoided"] == {"estimate": 7.5, "lower": 6.0, "upper": 9.0}
     assert row["per_dollar"] == {"estimate": 0.05, "lower": 0.04, "upper": 0.06}
     assert row["treated"] == 2

@@ -52,6 +52,10 @@ JSON_NAME = "data.json"
 METRICS = ("accuracy", "within_one", "mae", "brier", "log_loss", "rps")
 MODELS = ("persistence", "empirical", "pooled", "cohort")
 METHODS = (DO_NOTHING, "worst_first", "worst_first_menu", "greedy_ratio", "milp")
+LIMIT_NOTE = (
+    f"the {DEMO_LIMIT:g} s solver limit depends on machine speed, "
+    "so only the objective and the bound are compared"
+)
 SOURCE = (
     "Numbers come from the examples/ sample, a 0.25 percent hash sample of "
     "National Bridge Inventory records. They are regression values for that "
@@ -230,6 +234,30 @@ def compare(expected: Any, actual: Any, path: str = "") -> list[str]:
     return [f"{shown(path)} is {shown(repr(actual))}, expected {shown(repr(expected))}"]
 
 
+def relax_solver(expected: Any, actual: Any) -> tuple[list[str], list[str]]:
+    """Accept a status that differs when the objective stays inside the gap."""
+    bad: list[str] = []
+    notes: list[str] = []
+    try:
+        old, new = expected["plans"]["by_level"], actual["plans"]["by_level"]
+        for level in sorted(set(old) & set(new)):
+            a, b = old[level]["solver"], new[level]["solver"]
+            if a["status"] == b["status"]:
+                continue
+            gap = max(a["gap"], b["gap"], DEMO_GAP)
+            near = abs(a["objective"] - b["objective"]) <= gap * abs(a["objective"])
+            bounded = b["dual_bound"] >= a["objective"] * (1 - TOL)
+            if not (near and bounded):
+                bad.append(f"/plans/by_level/{level}/solver is outside the gap")
+                continue
+            new[level]["solver"] = a
+            new[level]["methods"]["milp"] = old[level]["methods"]["milp"]
+            notes.append(f"level {level}: status {b['status']} accepted")
+    except (KeyError, TypeError):
+        return [], []
+    return bad, notes
+
+
 def build(folder: Path, out: Path, make: Callable[[Path], dict[str, Any]]) -> int:
     problems = make_examples.check(folder)
     for p in problems:
@@ -245,7 +273,11 @@ def check(folder: Path, path: Path, make: Callable[[Path], dict[str, Any]]) -> i
     problems = make_examples.check(folder)
     if not problems:
         expected = json.loads(path.read_text(encoding="ascii"))
-        problems = compare(expected, make(folder))
+        made = make(folder)
+        bad, notes = relax_solver(expected, made)
+        problems = bad + compare(expected, made)
+        for n in notes:
+            print(f"make_site_data: note, {n} ({LIMIT_NOTE})", file=sys.stderr)
     for p in problems[:MAX_LINES]:
         print(f"make_site_data: {shown(p, 400)}", file=sys.stderr)
     if len(problems) > MAX_LINES:

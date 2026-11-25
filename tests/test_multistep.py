@@ -83,7 +83,7 @@ def test_scored_returns_forecasts_and_outcomes() -> None:
     assert got.rating.tolist() == [6, 6, 6, 6]
     assert got.worked.tolist() == [False] * 4
     assert len(got.p) == 4
-    assert bool(((got.p >= 0) & (got.p <= 1)).all())
+    assert got.p.tolist() == pytest.approx([0.028] * 4)
 
 
 def test_check_matches_hand_computation() -> None:

@@ -59,8 +59,9 @@ def hand_result(status: str = "optimal", structure: str = "=cmd") -> AnalysisRes
     plan = make_plan(options, [0, 1])
     spend = np.zeros(10)
     spend[0], spend[1] = 40.5, 100.0
+    share = np.arange(1, 11) / 40
     metrics = PlanMetrics(
-        "milp", 7.5, 7.5 / 140.5, spend, 2, 0.25, 0.5, np.full(10, 0.25)
+        "milp", 7.5, 7.5 / 140.5, spend, 2, share[-1], share.mean(), share
     )
     box = Interval(7.5, 6.0, 9.0)
     row = MethodRow(metrics, PlanIntervals(box, Interval(0.05, 0.04, 0.06)))

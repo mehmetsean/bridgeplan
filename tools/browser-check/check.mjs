@@ -20,24 +20,58 @@ const fail = (message) => {
   console.log(`  FAIL ${message}`);
 };
 
-async function selectChanges(page, selectId, probe) {
+const grouped = (v) => Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const data = await (await fetch(new URL("data.json", url))).json();
+const levelWants = (value) => {
+  const level = data.plans.by_level[value];
+  return [
+    ["#level-line", `Yearly budget ${grouped(level.yearly_budget)} USD`],
+    ["#spend-table", grouped(level.methods.milp.spend[0])],
+    ["#solver-table", level.solver.step],
+  ];
+};
+const originWants = (value) => {
+  const entry = data.forecasts.reliability.find((e) => String(e.origin) === value);
+  return [
+    ["#reliability-chart", `Reliability chart for origin ${value}`],
+    ["#reliability", grouped(entry.bins[0].n)],
+  ];
+};
+
+async function selectChanges(page, selectId, probe, wants) {
   const values = await page.$$eval(`#${selectId} option`, (o) => o.map((x) => x.value));
   const seen = new Set();
+  const missing = [];
   for (const value of values) {
     await page.selectOption(`#${selectId}`, value);
     seen.add(await page.$eval(probe, (n) => n.outerHTML));
+    for (const [selector, want] of wants(value)) {
+      const html = await page.$eval(selector, (n) => n.outerHTML);
+      if (!html.includes(want)) missing.push(`${selectId}=${value}: ${selector} lacks "${want}"`);
+    }
   }
   const label = await page.$eval(`label[for="${selectId}"]`, (n) => n.textContent.trim());
-  return { distinct: seen.size, label, count: values.length };
+  return { distinct: seen.size, label, count: values.length, missing };
 }
 
 async function tabStops(page) {
+  const focusable = "a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])";
   const wanted = await page.$$eval("select, [tabindex='0']", (nodes) => nodes.map((n) => n.id));
+  const total = await page.$$eval(focusable, (nodes) => nodes.length);
   const reached = new Set();
+  const key = () =>
+    page.evaluate(() => {
+      const n = document.activeElement;
+      return n.id || `${n.tagName}:${Array.from(document.all).indexOf(n)}`;
+    });
   await page.evaluate(() => document.body.focus());
-  for (let i = 0; i < wanted.length + 20; i++) {
+  let first = null;
+  for (let i = 0; i < total * 2 + 10; i++) {
     await page.keyboard.press("Tab");
-    reached.add(await page.evaluate(() => document.activeElement.id));
+    const now = await key();
+    if (first === null) first = now;
+    else if (now === first) break;
+    reached.add(now);
   }
   return wanted.filter((id) => !reached.has(id));
 }
@@ -64,12 +98,14 @@ for (const size of sizes) {
   console.log(`status line: ${status}`);
   if (status !== "Numbers loaded.") fail("the numbers did not load");
 
-  const level = await selectChanges(page, "level", "#share-chart");
+  const level = await selectChanges(page, "level", "#share-chart", levelWants);
   console.log(`level select (${level.label}): ${level.distinct} different charts for ${level.count} options`);
   if (level.distinct !== level.count) fail("the budget level select did not change the chart for every option");
-  const origin = await selectChanges(page, "origin", "#reliability-chart");
+  const origin = await selectChanges(page, "origin", "#reliability-chart", originWants);
   console.log(`origin select (${origin.label}): ${origin.distinct} different charts for ${origin.count} options`);
   if (origin.distinct !== origin.count) fail("the origin select did not change the chart for every option");
+
+  for (const m of [...level.missing, ...origin.missing]) fail(m);
 
   const missed = await tabStops(page);
   console.log(`controls and scroll boxes the Tab key does not reach: ${missed.length}`);
