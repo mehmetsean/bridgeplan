@@ -34,7 +34,7 @@ ADR 18 left two things for the release: the full block of `src/bridgeplan/measur
 ## Limits
 
 - The full run was made once, on one machine that ran other jobs. Its times are a record, not a benchmark.
-- The check form of the full run is covered by tests on small inputs (`tests/test_full_run.py`, `tests/test_cli_reproduce.py`). It was not run on the full files, so whether EM until converged repeats within 1e-6 on another machine or numpy version is not measured.
+- The comparison form of the full run is covered by tests on small inputs (`tests/test_full_run.py`, `tests/test_cli_reproduce.py`). It was not run on the full files, so whether EM until converged repeats within 1e-6 on another machine or numpy version is not measured.
 - Peak memory comes from `resource.getrusage`, so the full run needs macOS or Linux.
 - Only the budget levels in `PLAN_LEVELS` are planned on the full files. The benchmark script was not run on the full files; docs/benchmark.md covers the examples panel only.
 - A README sentence without a number is not checked by the script.

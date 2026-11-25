@@ -12,7 +12,7 @@ All notable changes are listed here. The format follows Keep a Changelog.
 - Version 0.1.0 in pyproject.toml and `bridgeplan.__version__`.
 - Static demo in site/ (forecast scores, reliability chart, pooled matrix and plans for five budget levels), `scripts/make_site_data.py` with `--check` for site/data.json, and a browser check in tools/browser-check run by a `browser` CI job (ADR 25). `PlanMetrics` now carries the poor share per plan year, and `multistep.scored` returns the forecasts and outcomes behind `check_origin`. Check: python scripts/make_site_data.py --check
 - Package scaffold: pyproject.toml with numpy and highspy, src/bridgeplan with frozen data types and a command line stub that exits with code 2.
-- CI on Python 3.11 to 3.14 (ruff, mypy --strict on src and tests, pytest with a 90 percent coverage gate), CodeQL and Dependabot.
+- CI workflow (ruff, mypy --strict, pytest with a coverage gate), CodeQL and Dependabot.
 - Architecture decision records 1 to 9.
 - NBI reader: field table, record parser and a layout gate for the Coding Guide files (src/bridgeplan/nbi.py), with the item positions, units and Coding Guide page numbers in docs/nbi_fields.md.
 - `bridgeplan fetch`: pinned URLs and sha256 for the 2000 to 2025 yearly files (src/bridgeplan/sources.json), https and host checks, hash check and a zip guard (src/bridgeplan/fetch.py).

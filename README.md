@@ -1,6 +1,6 @@
 # bridgeplan
 
-bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It scores Markov chain forecasts against two simple baselines on later years that the models never saw, then compares a MILP plan with worst-first and greedy rules on the same inputs. Every number below is checked against `src/bridgeplan/measured.json` by `scripts/reproduce_readme.py --check`. Only the download path (`bridgeplan reproduce --raw data/raw`) reproduces the full run; the check form of it was not rerun on the full files. It is decision support only: see the [disclaimer](#disclaimer).
+bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It scores Markov chain forecasts against two simple baselines on later years that the models never saw, then compares a MILP plan with worst-first and greedy rules on the same inputs. `scripts/reproduce_readme.py --check` compares the numbers below with files in this repo, mainly `src/bridgeplan/measured.json`. The full run numbers come from one run of `bridgeplan reproduce --raw data/raw --write` on the downloaded files. The same command without `--write`, which compares a new run with the stored numbers, was not run on the full files. It is decision support only: see the [disclaimer](#disclaimer).
 
 ![Demo page: expected poor deck area share per plan year for each plan method, as a chart and a table](docs/screenshots/demo-desktop.png)
 
@@ -120,7 +120,7 @@ The three method columns give each baseline's value as a share of the MILP plan'
 | 2 | 0.1531 | 0.1072 | 0.1095 | 0.0977 | 0.0977 |
 <!-- /numbers:plans -->
 
-In the pinned run the greedy plan has the same value as the MILP plan at every budget level, so the run does not show the MILP ahead of the greedy rule. `pytest tests/test_measured_full.py --no-cov` fails when greedy and MILP differ in `measured.json`. The solver gap in the table shows how far a better plan could still be. The recorded solver time of a level can be above the time limit: the limit is shared by the solver steps and is not a hard guarantee (see [the size ladder](docs/adr/0024-size-ladder.md)).
+In the pinned run the greedy plan has the same value as the MILP plan at every budget level, so the run does not show the MILP ahead of the greedy rule. `pytest tests/test_measured_full.py --no-cov` fails when greedy and MILP differ in `measured.json`. The solver gap in the table shows how far a better plan could still be. The recorded solver time of a level can be above the time limit: the limit is shared by the solver steps, building each model is outside it, and it is not a hard guarantee (see [the size ladder](docs/adr/0024-size-ladder.md)).
 
 Plan values are expected values under the fitted model, and the MILP maximizes that same value, so its lead over the baselines measures the optimization, not real-world outcomes. A status of `time_limit` means the solver stopped at its time limit: the plan is feasible, the gap bounds how far it can be from the optimum, and the plan can differ on another machine.
 
@@ -175,7 +175,7 @@ Each command checks the zips against their pinned sha256 before it reads them. `
 
 ## Limits
 
-- The Results tables need the full download and the run time and disk space shown above. The run was made once, on one machine. The check form of the full run (`bridgeplan reproduce --raw data/raw` without `--write`) is tested on small inputs only and was not run on the full files or on a second machine.
+- The Results tables need the full download and the run time and disk space shown above. The run was made once, on one machine. The comparison form of the full run (`bridgeplan reproduce --raw data/raw` without `--write`) is tested on small inputs only and was not run on the full files or on a second machine.
 - Not measured: a plan sample above the one in the Plans table, the other two budget levels on the full files, and `benchmarks/bench_plan.py` on the full files (docs/benchmark.md covers the examples panel only). The full run was made on one Python version.
 - The plans in the Results section that end with `time_limit` depend on the machine. The same seed gives the same plan files, apart from the solver time line, only when the solver status is optimal.
 - Bridges in a state or territory with no FHWA unit cost (every territory except Puerto Rico) are left out of the plan. The forecasts and scores keep them.
