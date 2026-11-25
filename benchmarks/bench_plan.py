@@ -37,6 +37,7 @@ from bridgeplan.options import PLAN_YEARS, Options, Plan, need_plan_fields
 from bridgeplan.plan import SolveSettings
 from bridgeplan.plan_inputs import UnitCosts
 from bridgeplan.risk import ActionEffects
+from bridgeplan.safe_text import shown
 from bridgeplan.types import NARROW, BridgeKey, BridgeTable, CohortModel, Counts, Panel
 
 EXAMPLES_RATE = measured.EXAMPLES_SAMPLE
@@ -46,6 +47,7 @@ OWNER_BRIDGES = 200
 OWNER_LEVEL = 0.5
 SMALL_RUN = 5000
 REPEATS = 3
+MAX_REPEATS = 25
 QUICK_PERCENT = 0.02
 QUICK_LIMIT = 3.0
 CHECK_TOL = 1e-9
@@ -132,6 +134,14 @@ def percents(args: argparse.Namespace) -> list[float]:
     if args.ten_percent:
         out.append(10.0)
     return out
+
+
+def check_args(args: argparse.Namespace) -> str | None:
+    if not 1 <= args.repeats <= MAX_REPEATS:
+        return f"--repeats must be from 1 to {MAX_REPEATS}"
+    if any(p > 100 for p in percents(args)):
+        return "--samples must be at most 100 (percent of bridges)"
+    return None
 
 
 def versions() -> list[str]:
@@ -306,6 +316,8 @@ def check_run(run: Run) -> list[str]:
 
 
 def number(value: float) -> str:
+    if math.isnan(value):
+        return "n/a"
     return "open" if math.isinf(value) else f"{value:.4g}"
 
 
@@ -328,7 +340,8 @@ def format_run(run: Run) -> list[str]:
     for m in run.methods:
         lines.append(
             f"  {m.name:<16} {m.seconds:>8.3f} {m.objective:>12.6g}"
-            f" {m.share:>14.4f} {m.poor_year10:>16.4f}"
+            f" {number(m.share) if math.isnan(m.share) else format(m.share, '.4f'):>14}"
+            f" {m.poor_year10:>16.4f}"
         )
     return lines
 
@@ -348,8 +361,9 @@ def run_level(
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.repeats < 1:
-        print("bench_plan: --repeats must be 1 or more", file=sys.stderr)
+    problem = check_args(args)
+    if problem:
+        print(f"bench_plan: {problem}", file=sys.stderr)
         return 2
     try:
         a = replace(load_assumptions(), time_limit=args.time_limit or 300.0, gap=1e-4)
@@ -391,7 +405,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             problems += check_run(run)
             print("\n".join(format_run(run)))
     except (fetch.FetchError, measured.MeasuredError, ValueError) as e:
-        print(f"bench_plan: {str(e)[:400]}", file=sys.stderr)
+        print(f"bench_plan: {shown(e, 400)}", file=sys.stderr)
         return 1
     for p in problems:
         print(f"bench_plan: check failed: {p}", file=sys.stderr)

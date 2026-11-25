@@ -3,6 +3,7 @@ import csv
 import hashlib
 import importlib.util
 import math
+import re
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -99,9 +100,17 @@ def test_an_open_gap_and_a_heuristic_run_print_as_such() -> None:
     assert "status time_limit" in text
 
 
+def test_a_method_share_with_no_benefit_prints_n_a() -> None:
+    none = (*hand_run().methods[:3], bench.Method("milp", 2.0, 0.0, math.nan, 0.25))
+    lines = bench.format_run(hand_run(methods=none))
+    assert lines[9] == (
+        "  milp                2.000            0            n/a           0.2500"
+    )
+
+
 def test_a_zero_budget_prints_without_dividing() -> None:
     first = bench.format_run(hand_run(yearly_budget=0.0))[0]
-    assert "(nan of a year)" in first
+    assert "(n/a of a year)" in first
 
 
 def test_check_run_accepts_a_consistent_run() -> None:
@@ -160,9 +169,28 @@ def test_percents_follow_the_flags() -> None:
     assert bench.percents(parse(["--quick", "--ten-percent"])) == [0.02]
 
 
-@pytest.mark.parametrize("text", ["0", "-1", "inf", "nan", "abc"])
-def test_numbers_must_be_above_zero_and_finite(text: str) -> None:
-    with pytest.raises(argparse.ArgumentTypeError):
+def test_the_limits_of_repeats_and_samples_are_inclusive() -> None:
+    parse = bench.build_parser().parse_args
+    assert bench.check_args(parse(["--repeats", "1"])) is None
+    assert bench.check_args(parse(["--repeats", "25"])) is None
+    assert bench.check_args(parse(["--samples", "100"])) is None
+    assert bench.check_args(parse(["--repeats", "0"])) is not None
+    assert bench.check_args(parse(["--repeats", "26"])) is not None
+    assert bench.check_args(parse(["--samples", "100.0001"])) is not None
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("0", "must be above 0 and finite: '0'"),
+        ("-1", "must be above 0 and finite: '-1'"),
+        ("inf", "must be above 0 and finite: 'inf'"),
+        ("nan", "must be above 0 and finite: 'nan'"),
+        ("abc", "not a number: 'abc'"),
+    ],
+)
+def test_numbers_must_be_above_zero_and_finite(text: str, message: str) -> None:
+    with pytest.raises(argparse.ArgumentTypeError, match=f"^{re.escape(message)}$"):
         bench.positive(text)
     assert bench.positive("0.5") == 0.5
 
@@ -347,8 +375,12 @@ def test_a_failed_check_makes_the_exit_code_1(
 
 def test_bad_options_are_usage_errors(capsys: pytest.CaptureFixture[str]) -> None:
     assert bench.main(["--repeats", "0"]) == 2
-    assert "--repeats must be 1 or more" in capsys.readouterr().err
+    assert "--repeats must be from 1 to 25" in capsys.readouterr().err
+    assert bench.main(["--repeats", "26"]) == 2
+    assert "--repeats must be from 1 to 25" in capsys.readouterr().err
+    assert bench.main(["--samples", "100.5"]) == 2
+    assert "--samples must be at most 100" in capsys.readouterr().err
     with pytest.raises(SystemExit) as e:
         bench.main(["--levels", "0"])
     assert e.value.code == 2
-    assert "must be above 0 and finite" in capsys.readouterr().err
+    assert "must be above 0 and finite: '0'" in capsys.readouterr().err
