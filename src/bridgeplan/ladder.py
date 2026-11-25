@@ -228,21 +228,22 @@ def solve_ladder(
             best = best_of(options, money, greedy, [best, again])
             nodes += more
     bound = min(stage.bound, lp.bound if lp.optimal else math.inf)
-    bound = max(bound, best.objective)
+    bound = max(bound, best.objective) + 0.0
+    gap = relative_gap(best.objective, bound)
     return LadderResult(
         status=stage.status,
         found=True,
         plan=best,
         dual_bound=bound,
-        gap=relative_gap(best.objective, bound),
+        gap=gap,
         nodes=nodes,
         seconds=perf_counter() - clock,
         options_before=before,
         options_after_prune=len(options),
         options_after_fixing=len(rows),
         lp_seconds=lp_seconds,
-        lp_bound=lp.bound,
+        lp_bound=lp.bound + 0.0,
         fractional=lp.fractional,
         step=step,
-        heuristic=not done,
+        heuristic=not done and gap > 0,
     )

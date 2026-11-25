@@ -374,3 +374,59 @@ def test_the_greedy_rows_stay_even_if_fixing_drops_everything(
 )
 def test_the_gap_formula(objective: float, bound: float, expected: float) -> None:
     assert ladder.relative_gap(objective, bound) == expected
+
+
+def test_a_time_limit_with_a_closed_gap_is_not_a_heuristic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def closed(
+        options: Options,
+        money: np.ndarray,
+        start: np.ndarray,
+        settings: SolveSettings,
+        limit: float,
+    ) -> ladder.Stage:
+        return ladder.Stage("time_limit", start, 0.0, 0)
+
+    monkeypatch.setattr(ladder, "run_milp", closed)
+    options = options_of([(0, 0, 1, 1.0, 4.0)])
+    found = ladder.solve_ladder(options, [5.0], EXACT)
+    assert found.status == "time_limit"
+    assert found.dual_bound == found.objective == 4.0
+    assert found.gap == 0.0
+    assert not found.heuristic
+
+
+def test_a_time_limit_with_an_open_gap_is_a_heuristic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        ladder,
+        "run_milp",
+        lambda options, money, start, settings, limit: ladder.Stage(
+            "time_limit", start, 10.0, 0
+        ),
+    )
+    options = options_of([(0, 0, 1, 3.0, 3.0), (1, 0, 1, 3.0, 3.0)])
+    found = ladder.solve_ladder(options, [5.0], EXACT)
+    assert found.objective == 3.0
+    assert found.dual_bound == pytest.approx(5.0)
+    assert found.gap > 0
+    assert found.heuristic
+
+
+def test_the_dual_bound_is_never_negative_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        ladder,
+        "run_milp",
+        lambda options, money, start, settings, limit: ladder.Stage(
+            "optimal", start, -0.0, 0
+        ),
+    )
+    options = options_of([(0, 0, 1, 1.0, -2.0)])
+    found = ladder.solve_ladder(options, [5.0], EXACT)
+    assert found.objective == 0.0
+    assert math.copysign(1.0, found.dual_bound) == 1.0
+    assert math.copysign(1.0, found.lp_bound) == 1.0
