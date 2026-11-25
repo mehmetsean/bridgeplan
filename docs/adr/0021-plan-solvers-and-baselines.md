@@ -33,7 +33,7 @@ Model build is O(N) for N option rows. The LP and MILP costs depend on HiGHS and
 ## Limits
 
 - HiGHS accepts a row within its feasibility tolerance, so a plan can exceed a budget by a tiny amount. The baselines and `plan_feasible` allow a relative 1e-9.
-- A large instance can reach the time limit before it holds a plan. A greedy start and the other ladder steps are planned to address this.
+- A large instance can reach the time limit before it holds a plan. The size ladder ([ADR 24](0024-size-ladder.md)) addresses this.
 - A MILP stopped by the time limit reports the gap HiGHS gives. It is not called optimal.
 - F at most T is a property of basic solutions. A solution that is not basic, such as an interior point result, can have more fractional bridges.
 - The baselines and the MILP are scored with expected values under the fitted model, as the spec says, so a lead over them measures the optimization, not outcomes.

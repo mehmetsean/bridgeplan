@@ -189,8 +189,8 @@ def solve_ladder(
     if len(options) == 0:
         return empty_result(before)
     clock = time.perf_counter()
-    greedy = greedy_ratio(options, money)
-    lp = solve_lp(options, money, settings.time_limit)
+    greedy = greedy_ratio(options, budgets)
+    lp = solve_lp(options, budgets, settings.time_limit)
     lp_seconds = time.perf_counter() - clock
     keep = (
         fixing_keep(options, lp, greedy.objective)
