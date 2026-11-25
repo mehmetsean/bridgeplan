@@ -18,7 +18,16 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
-from bridgeplan import cache, columnar, evaluate, measured, plan_inputs, plan_run
+from bridgeplan import (
+    cache,
+    columnar,
+    evaluate,
+    ladder,
+    measured,
+    options,
+    plan_inputs,
+    plan_run,
+)
 from bridgeplan.assumptions import Assumptions, load_assumptions
 from bridgeplan.bootstrap import Interval
 from bridgeplan.markov import DEFAULT_EM, EmControl
@@ -31,6 +40,10 @@ PLAN_SAMPLE = 0.05
 PLAN_LEVELS = (0.5, 1.0, 2.0)
 PLAN_TOL = 1e-6
 BLOCK = "full"
+STEPS = {
+    "optimal": ("milp_optimal", "empty"),
+    "time_limit": ("incumbent", "fix_and_solve"),
+}
 
 Build = Callable[[Mapping[int, Path], float, int | None], Panel]
 
@@ -264,7 +277,40 @@ def compare_solver(old: dict[str, Any], new: dict[str, Any], path: str) -> list[
         problems.append(f"{path}/solver/objective is above the recorded bound")
     if not under(old["objective"], new["dual_bound"]):
         problems.append(f"{path}/solver/dual_bound is below the recorded objective")
+    if new["dual_bound"] is None and old["dual_bound"] is not None:
+        problems.append(f"{path}/solver/dual_bound is open, the recorded one is not")
     return problems
+
+
+def check_milp(level: dict[str, Any], path: str) -> list[str]:
+    """Checks on one new MILP result that hold on any machine."""
+    s, methods = level["solver"], level["methods"]
+    milp, greedy = methods["milp"], methods["greedy_ratio"]
+    value, bound = s["objective"], s["dual_bound"]
+    problems = []
+    if s["step"] not in STEPS.get(s["status"], ()):
+        status, step = shown(repr(s["status"])), shown(repr(s["step"]))
+        problems.append(f"{path}/solver has status {status} with step {step}")
+    estimate = milp["avoided"]["estimate"]
+    problems += close(value, estimate, f"{path}/methods/milp/avoided/estimate")
+    if not under(greedy["avoided"]["estimate"], value):
+        problems.append(f"{path}/solver/objective is below the greedy ratio value")
+    if not under(milp["spend"], options.PLAN_YEARS * level["yearly_budget"]):
+        problems.append(f"{path}/methods/milp/spend is above the budget")
+    if not under(value, bound):
+        problems.append(f"{path}/solver/objective is above its own bound")
+    top = math.inf if bound is None else bound
+    want = finite(ladder.relative_gap(value, top))
+    problems += close(want, s["gap"], f"{path}/solver/gap")
+    return problems
+
+
+def compare_milp(old: dict[str, Any], new: dict[str, Any], path: str) -> list[str]:
+    """The MILP row is compared only when both runs found the same value."""
+    if close(old["solver"]["objective"], new["solver"]["objective"], path):
+        return []
+    where = f"{path}/methods/milp"
+    return close(old["methods"]["milp"], new["methods"]["milp"], where)
 
 
 def compare_plan(expected: Any, actual: Any) -> list[str]:
@@ -277,6 +323,8 @@ def compare_plan(expected: Any, actual: Any) -> list[str]:
         for name in sorted(old_levels):
             a, b = dict(old_levels[name]), dict(new_levels[name])
             where = f"/plan/levels/{name}"
+            problems += check_milp(b, where)
+            problems += compare_milp(a, b, where)
             problems += compare_solver(a.pop("solver"), b.pop("solver"), where)
             a["methods"], b["methods"] = dict(a["methods"]), dict(b["methods"])
             a["methods"].pop("milp"), b["methods"].pop("milp")

@@ -160,3 +160,33 @@ def test_plan_values_respect_the_bound_and_the_budget(block: dict[str, Any]) -> 
     low, mid, high = budgets
     assert mid == pytest.approx(2 * low)
     assert high == pytest.approx(2 * mid)
+
+
+def broken_milp(block: dict[str, Any], name: str) -> list[str]:
+    changed = copy.deepcopy(block)
+    level = changed["plan"]["levels"][next(iter(block["plan"]["levels"]))]
+    solver, milp = level["solver"], level["methods"]["milp"]
+    if name == "infeasible":
+        solver.update(objective=0.0, dual_bound=None, gap=None, status="infeasible")
+        milp["spend"] = 1e18
+    elif name == "low":
+        solver["objective"] = 1.0
+    elif name == "row":
+        milp["avoided"]["estimate"] *= 3
+    else:
+        milp["share_year10"] += 0.01
+    return full_run.compare_full(block, changed)
+
+
+@pytest.mark.parametrize("name", ["infeasible", "low", "row", "share"])
+def test_compare_full_reports_a_broken_milp_result(
+    block: dict[str, Any], name: str
+) -> None:
+    got = broken_milp(block, name)
+    assert got != []
+    assert all("/milp" in p or "/solver" in p for p in got)
+
+
+def test_the_stored_milp_results_pass_their_own_checks(block: dict[str, Any]) -> None:
+    for name, level in block["plan"]["levels"].items():
+        assert full_run.check_milp(level, name) == []

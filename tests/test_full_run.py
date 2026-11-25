@@ -297,18 +297,27 @@ def test_under_allows_an_open_bound_and_the_tolerance_only() -> None:
     assert not full_run.under(1000.0011, 1000.0)
 
 
-def solver(objective: float, bound: float | None, status: str = "optimal") -> Any:
+def solver(objective: float, bound: float | None, status: str = "time_limit") -> Any:
+    step = "milp_optimal" if status == "optimal" else "fix_and_solve"
+    gap = None if bound is None else (bound - objective) / objective
     return {
         "status": status,
+        "step": step,
         "objective": objective,
         "dual_bound": bound,
+        "gap": gap,
         "options_before": 40,
         "options_after_prune": 30,
     }
 
 
-def method(value: float) -> dict[str, Any]:
-    return {"avoided": {"estimate": value}, "treated": 2}
+def method(value: float, share: float = 0.25) -> dict[str, Any]:
+    return {
+        "avoided": {"estimate": value},
+        "treated": 2,
+        "spend": 400.0,
+        "share_year10": share,
+    }
 
 
 def plan_of(objective: float, bound: float | None, greedy: float = 90.0) -> Any:
@@ -333,7 +342,11 @@ def test_compare_solver_checks_each_plan_against_the_other_bound() -> None:
     assert full_run.compare_solver(old, solver(99.0, 99.5), "/p") == [
         "/p/solver/dual_bound is below the recorded objective"
     ]
-    assert full_run.compare_solver(old, solver(99.0, None), "/p") == []
+    assert full_run.compare_solver(old, solver(99.0, None), "/p") == [
+        "/p/solver/dual_bound is open, the recorded one is not"
+    ]
+    open_bound = solver(100.0, None)
+    assert full_run.compare_solver(open_bound, solver(99.0, None), "/p") == []
     other = {**solver(100.0, 101.0), "options_after_prune": 31}
     assert full_run.compare_solver(old, other, "/p") == [
         "/p/solver/options_after_prune is 31, expected 30"
@@ -353,6 +366,108 @@ def test_compare_plan_skips_the_milp_row_and_checks_the_rest() -> None:
     other = plan_of(100.0, 101.0)
     other["levels"]["2"] = other["levels"].pop("1")
     assert full_run.compare_plan(old, other) == ["/plan/levels has other budget levels"]
+
+
+def level_of(objective: float = 100.0) -> dict[str, Any]:
+    return dict(plan_of(objective, 101.0)["levels"]["1"])
+
+
+def test_check_milp_passes_a_sound_result() -> None:
+    assert full_run.check_milp(level_of(), "/p") == []
+    done = level_of()
+    done["solver"] = solver(100.0, 100.0, "optimal")
+    assert full_run.check_milp(done, "/p") == []
+    open_bound = level_of()
+    open_bound["solver"] = solver(100.0, None)
+    assert full_run.check_milp(open_bound, "/p") == []
+
+
+def test_check_milp_needs_a_known_status_with_its_step() -> None:
+    bad = level_of()
+    bad["solver"]["status"] = "infeasible"
+    assert full_run.check_milp(bad, "/p") == [
+        "/p/solver has status 'infeasible' with step 'fix_and_solve'"
+    ]
+    bad["solver"]["status"] = "optimal"
+    assert full_run.check_milp(bad, "/p") == [
+        "/p/solver has status 'optimal' with step 'fix_and_solve'"
+    ]
+
+
+def test_check_milp_needs_the_row_value_to_be_the_objective() -> None:
+    bad = level_of()
+    bad["methods"]["milp"] = method(300.0)
+    assert full_run.check_milp(bad, "/p") == [
+        "/p/methods/milp/avoided/estimate is 300.0, expected 100.0"
+    ]
+    near = level_of()
+    near["methods"]["milp"] = method(100.00009)
+    assert full_run.check_milp(near, "/p") == []
+
+
+def test_check_milp_needs_at_least_the_greedy_value() -> None:
+    low = level_of()
+    low["methods"]["greedy_ratio"] = method(100.0002)
+    assert full_run.check_milp(low, "/p") == [
+        "/p/solver/objective is below the greedy ratio value"
+    ]
+    tie = level_of()
+    tie["methods"]["greedy_ratio"] = method(100.00009)
+    assert full_run.check_milp(tie, "/p") == []
+
+
+def test_check_milp_needs_spend_within_the_plan_years_budget() -> None:
+    edge = level_of()
+    edge["methods"]["milp"]["spend"] = 500.0
+    assert full_run.check_milp(edge, "/p") == []
+    over = level_of()
+    over["methods"]["milp"]["spend"] = 501.0
+    assert full_run.check_milp(over, "/p") == [
+        "/p/methods/milp/spend is above the budget"
+    ]
+
+
+def test_check_milp_needs_a_bound_and_gap_that_agree() -> None:
+    above = level_of()
+    above["solver"]["dual_bound"] = 99.0
+    assert full_run.check_milp(above, "/p")[0] == (
+        "/p/solver/objective is above its own bound"
+    )
+    no_gap = level_of()
+    no_gap["solver"]["gap"] = None
+    assert full_run.check_milp(no_gap, "/p") == ["/p/solver/gap is None, expected 0.01"]
+    open_gap = level_of()
+    open_gap["solver"]["dual_bound"] = None
+    assert full_run.check_milp(open_gap, "/p") == [
+        "/p/solver/gap is 0.01, expected None"
+    ]
+
+
+def test_compare_plan_checks_the_milp_row_when_the_value_is_the_same() -> None:
+    old = plan_of(100.0, 101.0)
+    new = plan_of(100.0, 101.0)
+    new["levels"]["1"]["methods"]["milp"]["share_year10"] = 0.3
+    assert full_run.compare_plan(old, new) == [
+        "/plan/levels/1/methods/milp/share_year10 is 0.3, expected 0.25"
+    ]
+    moved = plan_of(100.5, 101.0)
+    moved["levels"]["1"]["methods"]["milp"]["share_year10"] = 0.3
+    assert full_run.compare_plan(old, moved) == []
+
+
+def test_compare_plan_reports_a_broken_milp_result() -> None:
+    new = plan_of(100.0, 101.0)
+    level = new["levels"]["1"]
+    level["solver"].update(objective=0.0, dual_bound=None, gap=None)
+    level["solver"]["status"] = "infeasible"
+    level["methods"]["milp"]["spend"] = 1e18
+    assert full_run.compare_plan(plan_of(100.0, 101.0), new) == [
+        "/plan/levels/1/solver has status 'infeasible' with step 'fix_and_solve'",
+        "/plan/levels/1/methods/milp/avoided/estimate is 100.0, expected 0.0",
+        "/plan/levels/1/solver/objective is below the greedy ratio value",
+        "/plan/levels/1/methods/milp/spend is above the budget",
+        "/plan/levels/1/solver/dual_bound is open, the recorded one is not",
+    ]
 
 
 @pytest.mark.parametrize("bad", [None, [], {"levels": 3}, {"levels": {"1": {}}}])

@@ -1,6 +1,6 @@
 # bridgeplan
 
-bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It scores Markov chain forecasts against two simple baselines on later years that the models never saw, then compares a MILP plan with worst-first and greedy rules on the same inputs. `scripts/reproduce_readme.py --check` compares the numbers below with files in this repo, mainly `src/bridgeplan/measured.json`. The full run numbers come from one run of `bridgeplan reproduce --raw data/raw --write` on the downloaded files. The same command without `--write`, which compares a new run with the stored numbers, was not run on the full files. It is decision support only: see the [disclaimer](#disclaimer).
+bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It scores Markov chain forecasts against two simple baselines on later years that the models never saw, then compares a MILP plan with worst-first and greedy rules on the same inputs. `scripts/reproduce_readme.py --check` rebuilds the number blocks below from files in this repo, mainly `src/bridgeplan/measured.json`, and fails when one differs. A number outside those blocks is only checked to be one of a short list of values read from the code and the CI settings. The full run numbers come from one run of `bridgeplan reproduce --raw data/raw --write` on the downloaded files. The same command without `--write`, which compares a new run with the stored numbers, was not run on the full files. It is decision support only: see the [disclaimer](#disclaimer).
 
 ![Demo page: expected poor deck area share per plan year for each plan method, as a chart and a table](docs/screenshots/demo-desktop.png)
 
@@ -162,7 +162,7 @@ Check the data file: `python scripts/make_site_data.py --check`. Check the page 
 - `bridgeplan evaluate data/raw --out eval/` scores the four models on three forward windows with bootstrap intervals, runs the multi-step check and writes `eval/results.json`.
 - `bridgeplan plan --raw data/raw --out plan/` fits the models, picks a candidate work plan with the MILP behind the [size ladder](docs/adr/0024-size-ladder.md), compares it with the three baselines and writes `metrics.csv`, `plan.csv`, `analysis.md`, `analysis.html` and `README.txt`. Details are in the [plan outputs record](docs/adr/0023-plan-outputs-and-command.md).
 - `bridgeplan reproduce --quick` recomputes the regression block from `examples/` and compares it with `measured.json`. It needs a repo checkout and takes a few minutes.
-- `bridgeplan reproduce --raw data/raw` reruns the full run and compares it with the `full` block; with `--write` it stores the block instead.
+- `bridgeplan reproduce --raw data/raw` reruns the full run and compares it with the `full` block; with `--write` it stores the block instead. The [full run record](docs/adr/0026-full-run-and-readme-numbers.md) lists what is compared and how the MILP rows are checked.
 
 Each command checks the zips against their pinned sha256 before it reads them. `bridgeplan <command> --help` lists the options and exit codes.
 

@@ -429,11 +429,23 @@ def test_stray_numbers_and_links_are_reported(
     ]
 
 
-def test_digits_inside_a_word_are_not_numbers() -> None:
-    text = "the sha256 and x86 and 37 percent and 1,055 seconds"
+def test_only_the_listed_names_hide_their_digits() -> None:
+    text = "the sha256, arm64, x86 and x86_64 names and 37 percent and 1,055"
     assert script.stray_numbers(text, {}) == [
         "the number 1,055 is outside the blocks and not pinned",
         "the number 37 is outside the blocks and not pinned",
+    ]
+
+
+def test_a_number_next_to_a_letter_is_still_a_number() -> None:
+    text = "2GB, 7x, 105x, v3, sha2567 and 10 fold"
+    allowed = {"10": "a pin"}
+    assert script.stray_numbers(text, allowed) == [
+        "the number 105 is outside the blocks and not pinned",
+        "the number 2 is outside the blocks and not pinned",
+        "the number 2567 is outside the blocks and not pinned",
+        "the number 3 is outside the blocks and not pinned",
+        "the number 7 is outside the blocks and not pinned",
     ]
 
 
@@ -553,3 +565,61 @@ def test_every_readme_block_is_generated_and_named_once() -> None:
     names = [m.group(1) for m in script.BLOCK.finditer(text)]
     assert sorted(names) == ["examples", "forecasts", "multistep", "plans", "run"]
     assert re.search(r"python scripts/reproduce_readme\.py --check", text)
+
+
+def digit_runs(text: str) -> list[int]:
+    """End of each run of digits, found without a regex."""
+    ends = []
+    for i, c in enumerate(text):
+        if c.isdigit() and (i + 1 == len(text) or not text[i + 1].isdigit()):
+            ends.append(i + 1)
+    return ends
+
+
+def in_a_name(text: str, end: int) -> bool:
+    start = end
+    while start > 0 and (text[start - 1].isalnum() or text[start - 1] == "_"):
+        start -= 1
+    stop = end
+    while stop < len(text) and (text[stop].isalnum() or text[stop] == "_"):
+        stop += 1
+    return text[start:stop] in ("sha256", "arm64", "x86", "x86_64")
+
+
+def test_every_run_of_digits_in_the_readme_is_guarded() -> None:
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    made, allowed = script.render(ROOT), script.pins(ROOT)
+    ends = [e for e in digit_runs(text) if not in_a_name(text, e)]
+    assert len(ends) > 100
+    missed = []
+    for end in ends:
+        for extra in ("7", "1x"):
+            changed = text[:end] + extra + text[end:]
+            try:
+                found = script.check_text(changed, made, allowed, ROOT)
+            except script.ReadmeError:
+                continue
+            if not found:
+                missed.append((extra, text.count("\n", 0, end) + 1))
+    assert missed == []
+
+
+def test_write_and_check_together_is_a_usage_error(root: Path) -> None:
+    with pytest.raises(SystemExit) as e:
+        script.main(["write", "--check", "--root", str(root)])
+    assert e.value.code == 2
+
+
+def test_write_replaces_the_readme_through_a_temporary_file(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    part = root / "README.md.part"
+    part.symlink_to(root / "elsewhere.md")
+    before = (root / "README.md").read_text(encoding="utf-8")
+    assert script.main(["write", "--root", str(root)]) == 1
+    assert capsys.readouterr().err.startswith("reproduce_readme: ")
+    assert (root / "README.md").read_text(encoding="utf-8") == before
+    assert not (root / "elsewhere.md").exists()
+    part.unlink()
+    assert script.main(["write", "--root", str(root)]) == 0
+    assert not part.exists()

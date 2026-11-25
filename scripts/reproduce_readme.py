@@ -4,18 +4,20 @@ Usage:
   python scripts/reproduce_readme.py write [--root PATH]
   python scripts/reproduce_readme.py --check [--root PATH]
 
-Every number in the README comes from this script. The blocks between
-"<!-- numbers:NAME -->" and "<!-- /numbers:NAME -->" are made from the full
-block of src/bridgeplan/measured.json (written by `bridgeplan reproduce
---write`) and from examples/manifest.json. A number outside the blocks must be
-one of the pins below, which are read from the code, pyproject.toml and the
-CI workflow. --check fails when a block differs, when a number is not pinned
-and when a relative link points to a file that does not exist. It reads
-committed files only, so it needs no download.
+The blocks between "<!-- numbers:NAME -->" and "<!-- /numbers:NAME -->" are
+made from the full block of src/bridgeplan/measured.json (written by
+`bridgeplan reproduce --write`) and from examples/manifest.json. A number
+outside the blocks is only checked to be one of the pins below, which are read
+from the code, pyproject.toml and the CI workflow. Any run of digits counts as
+a number, also next to a letter, except in the names in NAMES. --check fails
+when a block differs, when a number is not pinned and when a relative link
+points to a file that does not exist. It reads committed files only, so it
+needs no download. write replaces README.md through a temporary file.
 """
 
 import argparse
 import json
+import os
 import re
 import sys
 import tomllib
@@ -29,7 +31,8 @@ from bridgeplan.safe_text import shown
 
 BLOCK = re.compile(r"<!-- numbers:([a-z]+) -->\n(.*?)<!-- /numbers:\1 -->\n", re.S)
 MARK = re.compile(r"<!-- /?numbers:[^>]*-->")
-NUMBER = re.compile(r"(?<![A-Za-z\d])\d+(?:[.,]\d+)*(?![A-Za-z])")
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+NAMES = re.compile(r"\b(?:sha256|arm64|x86_64|x86)\b")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 MODELS = (
     ("persistence", "Persistence"),
@@ -339,8 +342,8 @@ def pins(root: Path) -> dict[str, str]:
 
 
 def outside(text: str) -> str:
-    """The README without the blocks and without link targets."""
-    return LINK.sub("]", BLOCK.sub("", text))
+    """The README without the blocks, link targets and NAMES."""
+    return NAMES.sub(" ", LINK.sub("]", BLOCK.sub("", text)))
 
 
 def stray_numbers(text: str, allowed: dict[str, str]) -> list[str]:
@@ -386,6 +389,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = Path(args.root)
     readme = root / "README.md"
+    if args.check == (args.command == "write"):
+        parser.error("use write or --check")
     try:
         text = readme.read_text(encoding="utf-8")
         if args.check:
@@ -397,9 +402,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 1
             print("README.md matches measured.json")
             return 0
-        if args.command != "write":
-            parser.error("use write or --check")
-        readme.write_text(fill(text, render(root)), encoding="utf-8")
+        part = root / "README.md.part"
+        if part.is_symlink():
+            raise ReadmeError(f"{shown(part)} is a symbolic link. Remove it.")
+        part.write_text(fill(text, render(root)), encoding="utf-8")
+        os.replace(part, readme)
     except (ReadmeError, OSError, UnicodeDecodeError) as e:
         say(str(e))
         return 1
