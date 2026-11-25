@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from bridgeplan import cli, columnar, fetch, nbi, panel
+from bridgeplan.safe_text import shown
 from bridgeplan.types import Panel
 
 SAMPLE = 0.0025
@@ -60,12 +61,13 @@ for route clearance.
 All rights reserved. You may view the code and run it to evaluate it. Commercial
 use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan
 
-Decision support only, not engineering, legal, tax, accounting or financial advice.
-Not a bridge inspection, safety assessment or load rating. No guarantee of
-compliance with any rule or of any result. Condition ratings are inspector
-judgments from visual inspections. Forecasts are statistical, will be wrong for
-many single bridges, and rest on the assumptions shown. Do not use for route
-clearance.
+Decision support only, not engineering, legal, tax, accounting, financial or
+assurance advice. Not a bridge inspection, safety assessment or load rating.
+No guarantee of compliance with any rule or of any result. Condition ratings
+are inspector judgments from visual inspections. Forecasts are statistical,
+are expected to be wrong for many single bridges, and rest on the assumptions
+shown. Do not use for route clearance. Not affiliated with or endorsed by FHWA
+or USDOT.
 """
 
 
@@ -133,7 +135,7 @@ def build(
         raise ExamplesError(f"the layout gate dropped years. {result.summary()}")
     built = columnar.build_panel(zips, sample)
     if not out.is_dir():
-        raise ExamplesError(f"folder {out} does not exist. Create it first.")
+        raise ExamplesError(f"folder {shown(out)} does not exist. Create it first.")
     rows = write_csv(built, out / CSV_NAME)
     (out / README_NAME).write_text(README, encoding="ascii")
     manifest = make_manifest(built, out, rows, hashes, table)
@@ -222,9 +224,9 @@ def main(
     if args.check:
         problems = check(out, sources)
         for p in problems:
-            print(f"make_examples: {p}", file=sys.stderr)
+            print(f"make_examples: {shown(p, 400)}", file=sys.stderr)
         if not problems:
-            print(f"{out} matches its manifest")
+            print(f"{shown(out)} matches its manifest")
         return 1 if problems else 0
     if args.command != "build" or not args.raw:
         parser.error("use build RAW or --check")
@@ -232,9 +234,9 @@ def main(
         panel.check_sample(args.sample)
         manifest = build(Path(args.raw), out, args.sample, sources)
     except (fetch.FetchError, ExamplesError, ValueError, OSError) as e:
-        print(f"make_examples: {e}", file=sys.stderr)
+        print(f"make_examples: {shown(e, 400)}", file=sys.stderr)
         return 1
-    print(f"wrote {out}: rows {manifest['rows']}, bridges {manifest['bridges']}")
+    print(f"wrote {shown(out)}: rows {manifest['rows']}, bridges {manifest['bridges']}")
     return 0
 
 

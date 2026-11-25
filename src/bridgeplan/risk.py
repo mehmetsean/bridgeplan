@@ -75,13 +75,16 @@ def action_effects(
     train: Transitions,
     min_cases: int = MIN_CASES,
     last_year: int | None = None,
+    replace_fallback: int = REPLACE_FALLBACK,
+    rehab_fallback: int = REHAB_FALLBACK,
 ) -> ActionEffects:
     """Empirical rating after replacement and after rehabilitation.
 
     Replacement is a change of Item 27 between two inspections, rehabilitation
     a change of Item 106 with Item 27 unchanged. The rating is the one at the
     later inspection. Rows with end_year after last_year are ignored. Below
-    min_cases rows an action gets a point mass at 9 (replace) or 7 (rehab).
+    min_cases rows an action gets a point mass at replace_fallback (default 9)
+    or rehab_fallback (default 7).
     """
     if len(train) and (
         train.end_rating.min() < 0 or train.end_rating.max() >= N_STATES
@@ -96,6 +99,6 @@ def action_effects(
     rebuilt = train.new_reconstructed & ~train.new_built & use
     end = train.end_rating.astype(np.float64)
     return ActionEffects(
-        replace=effect_of(end[built], REPLACE_FALLBACK, min_cases),
-        rehab=effect_of(end[rebuilt], REHAB_FALLBACK, min_cases),
+        replace=effect_of(end[built], replace_fallback, min_cases),
+        rehab=effect_of(end[rebuilt], rehab_fallback, min_cases),
     )

@@ -19,6 +19,7 @@ from typing import Any
 import make_examples
 
 from bridgeplan import measured
+from bridgeplan.safe_text import shown
 
 MAX_LINES = 25
 
@@ -28,12 +29,12 @@ def build(
 ) -> int:
     problems = make_examples.check(folder)
     for p in problems:
-        print(f"make_measured: {p}", file=sys.stderr)
+        print(f"make_measured: {shown(p, 400)}", file=sys.stderr)
     if problems:
         return 1
     block = ci(folder)
     out.write_text(measured.dump({"schema": measured.SCHEMA, "ci": block}), "ascii")
-    print(f"wrote {out}")
+    print(f"wrote {shown(out)}")
     return 0
 
 
@@ -47,7 +48,7 @@ def check(
         expected = measured.load_packaged(path)
         problems = measured.compare_blocks(expected, ci(folder))
     for p in problems[:MAX_LINES]:
-        print(f"make_measured: {p}", file=sys.stderr)
+        print(f"make_measured: {shown(p, 400)}", file=sys.stderr)
     if len(problems) > MAX_LINES:
         print(f"make_measured: {len(problems) - MAX_LINES} more", file=sys.stderr)
     if problems:
@@ -74,7 +75,7 @@ def main(
             parser.error("use build or --check")
         return build(folder, Path(args.out), ci)
     except (measured.MeasuredError, OSError) as e:
-        print(f"make_measured: {e}", file=sys.stderr)
+        print(f"make_measured: {shown(e, 400)}", file=sys.stderr)
         return 1
 
 

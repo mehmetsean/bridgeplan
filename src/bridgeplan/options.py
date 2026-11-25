@@ -6,6 +6,7 @@ import numpy as np
 
 from bridgeplan.plan_inputs import UnitCosts, replace_cost
 from bridgeplan.risk import ActionEffect, ActionEffects, pof
+from bridgeplan.safe_text import shown
 from bridgeplan.types import (
     POOR_MAX,
     BoolArray,
@@ -87,7 +88,7 @@ def build_options(
     """Cost, benefit."""
     if not 0 < rehab_ratio <= 1:
         raise ValueError(
-            f"rehab_ratio must be above 0 and at most 1, got {rehab_ratio!r}"
+            f"rehab_ratio must be above 0 and at most 1, got {shown(repr(rehab_ratio))}"
         )
     area, nhs, state = need_plan_fields(table)
     horizon = PLAN_YEARS + tail_years
@@ -162,7 +163,7 @@ def base_budget(replace_cost_each: FloatArray, rating: IntArray) -> float:
 
 def budgets(base: float, level: float) -> FloatArray:
     if not (0 < level < math.inf):
-        raise ValueError(f"level must be above 0 and finite, got {level!r}")
+        raise ValueError(f"level must be above 0 and finite, got {shown(repr(level))}")
     return np.full(PLAN_YEARS, base * level)
 
 

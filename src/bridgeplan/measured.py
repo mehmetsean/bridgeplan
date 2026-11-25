@@ -19,6 +19,7 @@ from bridgeplan.bootstrap import DRAWS, SEED
 from bridgeplan.cohorts import DEFAULT_KAPPAS
 from bridgeplan.evaluate import BASELINES, ORIGINS, WindowResult
 from bridgeplan.markov import DEFAULT_EM, FIXED_500, EmControl
+from bridgeplan.safe_text import shown
 from bridgeplan.types import NARROW, CohortModel, Counts, Panel
 
 SCHEMA = 1
@@ -64,7 +65,7 @@ def read_examples(folder: Path) -> Panel:
     path = folder / CSV_NAME
     if not path.is_file():
         raise MeasuredError(
-            f"{path} is missing. Run from the repo folder or pass --examples."
+            f"{shown(path)} is missing. Run from the repo folder or pass --examples."
         )
     names: list[tuple[str, str]] = []
     seen: dict[tuple[str, str], int] = {}
@@ -81,9 +82,11 @@ def read_examples(folder: Path) -> Panel:
                 for k, column in values.items():
                     column.append(int(row[k]))
     except (KeyError, ValueError, UnicodeDecodeError) as e:
-        raise MeasuredError(f"{path} is not a bridgeplan examples file: {e!r}") from e
+        raise MeasuredError(
+            f"{shown(path)} is not a bridgeplan examples file: {shown(repr(e))}"
+        ) from e
     if not ids:
-        raise MeasuredError(f"{path} has no rows")
+        raise MeasuredError(f"{shown(path)} has no rows")
     columns = {"bridge": np.array(ids, dtype=NARROW["bridge"])}
     for k, column in values.items():
         columns[k] = np.array(column, dtype=NARROW[k])
@@ -214,7 +217,7 @@ def compare(expected: Any, actual: Any, tol: float, path: str = "") -> list[str]
     if isinstance(expected, dict) and isinstance(actual, dict):
         problems = []
         for key in sorted(set(expected) | set(actual)):
-            where = f"{path}/{key}"
+            where = f"{shown(path)}/{key}"
             if key not in expected:
                 problems.append(f"{where} is new")
             elif key not in actual:
@@ -224,22 +227,23 @@ def compare(expected: Any, actual: Any, tol: float, path: str = "") -> list[str]
         return problems
     if isinstance(expected, list) and isinstance(actual, list):
         if len(expected) != len(actual):
-            return [f"{path} has {len(actual)} items, expected {len(expected)}"]
+            return [f"{shown(path)} has {len(actual)} items, expected {len(expected)}"]
         return [
             p
             for i, (e, a) in enumerate(zip(expected, actual, strict=True))
-            for p in compare(e, a, tol, f"{path}[{i}]")
+            for p in compare(e, a, tol, f"{shown(path)}[{i}]")
         ]
+    got, want = shown(repr(actual)), shown(repr(expected))
     numbers = (int, float)
     both_numbers = isinstance(expected, numbers) and isinstance(actual, numbers)
     both_numbers = both_numbers and not isinstance(expected, bool)
     if both_numbers and (isinstance(expected, float) or isinstance(actual, float)):
         if abs(expected - actual) <= tol:
             return []
-        return [f"{path} is {actual!r}, expected {expected!r} within {tol}"]
+        return [f"{shown(path)} is {got}, expected {want} within {tol}"]
     if expected == actual and type(expected) is type(actual):
         return []
-    return [f"{path} is {actual!r}, expected {expected!r}"]
+    return [f"{shown(path)} is {got}, expected {want}"]
 
 
 def compare_blocks(expected: dict[str, Any], actual: dict[str, Any]) -> list[str]:
@@ -263,9 +267,9 @@ def load_packaged(path: Path | None = None) -> dict[str, Any]:
         data = json.loads(target.read_text(encoding="ascii"))
         block = data["ci"]
     except (OSError, ValueError, KeyError, TypeError) as e:
-        raise MeasuredError(f"{target} is not readable: {e!r}") from e
+        raise MeasuredError(f"{shown(target)} is not readable: {shown(repr(e))}") from e
     if not isinstance(block, dict):
-        raise MeasuredError(f"{target} has no ci block")
+        raise MeasuredError(f"{shown(target)} has no ci block")
     return block
 
 

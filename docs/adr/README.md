@@ -22,3 +22,4 @@
 - [0020 Plan options, unit costs and assumptions](0020-plan-options-unit-costs-assumptions.md)
 - [0021 Plan solvers and baselines](0021-plan-solvers-and-baselines.md)
 - [0022 Plan metrics and plan intervals](0022-plan-metrics-and-intervals.md)
+- [0023 Plan outputs and the plan command](0023-plan-outputs-and-command.md)

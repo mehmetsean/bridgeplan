@@ -35,6 +35,7 @@ from typing import IO
 from urllib.parse import urlsplit
 
 from bridgeplan import nbi
+from bridgeplan.safe_text import shown
 
 ALLOWED_HOSTS = ("www.fhwa.dot.gov",)
 SOURCES_PATH = Path(__file__).with_name("sources.json")
@@ -90,11 +91,11 @@ class FetchedFile:
 def check_url(url: str) -> None:
     parts = urlsplit(url)
     if parts.scheme != "https":
-        raise FetchError(f"only https URLs are allowed, got {url!r}")
+        raise FetchError(f"only https URLs are allowed, got {shown(repr(url))}")
     if parts.hostname not in ALLOWED_HOSTS or "@" in parts.netloc:
-        raise FetchError(f"host not allowed: {url!r}")
+        raise FetchError(f"host not allowed: {shown(repr(url))}")
     if parts.port not in (None, 443):
-        raise FetchError(f"port not allowed: {url!r}")
+        raise FetchError(f"port not allowed: {shown(repr(url))}")
 
 
 def _entry(year: int, raw: object) -> Source:
@@ -184,7 +185,7 @@ def open_url(url: str) -> AbstractContextManager[IO[bytes]]:
     try:
         return build_director().open(request, timeout=TIMEOUT_SECONDS)  # type: ignore[no-any-return]
     except (urllib.error.URLError, OSError) as e:
-        raise FetchError(f"download failed for {url}: {e}") from e
+        raise FetchError(f"download failed for {shown(url)}: {e}") from e
 
 
 def _inside(target: Path, base_path: Path) -> bool:
@@ -201,28 +202,31 @@ def safe_out_dir(out: Path, base: Path) -> Path:
             target = base_path / target.relative_to(base_given)
     if target == base_path:
         raise FetchError(
-            f"--out {out} must be a subfolder of the current folder,"
+            f"--out {shown(out)} must be a subfolder of the current folder,"
             " not the current folder itself. Pass a name such as data/raw."
         )
     if not _inside(target, base_path):
-        raise FetchError(f"--out {out} is outside {base_path}. Use a folder inside it.")
+        raise FetchError(
+            f"--out {shown(out)} is outside {shown(base_path)}. Use a folder inside it."
+        )
     current = base_path
     for part in target.relative_to(base_path).parts:
         current = current / part
         if current.is_symlink():
             raise FetchError(
-                f"--out goes through a symlink: {current}."
+                f"--out goes through a symlink: {shown(current)}."
                 " Pick a folder with no symlink on the way."
             )
     if current.exists() and not current.is_dir():
         raise FetchError(
-            f"--out is not a folder: {current}. Pass a folder name such as data/raw."
+            f"--out is not a folder: {shown(current)}."
+            " Pass a folder name such as data/raw."
         )
     try:
         current.mkdir(parents=True, exist_ok=True)
     except OSError as e:
         raise FetchError(
-            f"cannot create {current}: {e}. Check the folder permissions."
+            f"cannot create {shown(current)}: {e}. Check the folder permissions."
         ) from e
     return current
 
@@ -240,9 +244,11 @@ def check_members(
     for info in infos:
         name = info.filename
         if not MEMBER_NAME.fullmatch(name) or ".." in name:
-            raise FetchError(f"refused zip member name {name!r}")
+            raise FetchError(f"refused zip member name {shown(repr(name))}")
         if info.file_size > member_cap:
-            raise FetchError(f"zip member {name!r} is larger than {member_cap} bytes")
+            raise FetchError(
+                f"zip member {shown(repr(name))} is larger than {member_cap} bytes"
+            )
         total += info.file_size
     if total > total_cap:
         raise FetchError(f"zip members together are larger than {total_cap} bytes")
@@ -258,7 +264,7 @@ def read_lines(
         yield from _read_members(path, member_cap, total_cap)
     except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as e:
         raise FetchError(
-            f"cannot read {name}: {e}. Delete the zip, then run fetch again."
+            f"cannot read {shown(name)}: {e}. Delete the zip, then run fetch again."
         ) from e
 
 
@@ -274,7 +280,8 @@ def _read_members(path: Path, member_cap: int, total_cap: int) -> Iterator[bytes
                 while line := member.readline(MAX_LINE):
                     if len(line) == MAX_LINE and not line.endswith(b"\n"):
                         raise FetchError(
-                            f"{info.filename} has a line over {MAX_LINE - 1} bytes,"
+                            f"{shown(info.filename)} has a line over"
+                            f" {MAX_LINE - 1} bytes,"
                             " so it is not an NBI file. Delete the zip, then run"
                             " fetch again."
                         )
@@ -296,12 +303,14 @@ def parse_years(text: str) -> list[int]:
     for piece in text.split(","):
         match = re.fullmatch(r"(\d{4})(?:-(\d{4}))?", piece.strip())
         if match is None:
-            raise FetchError(f"bad years {text!r}, use 2000-2025 or 2003,2005")
+            raise FetchError(
+                f"bad years {shown(repr(text))}, use 2000-2025 or 2003,2005"
+            )
         low = int(match.group(1))
         high = int(match.group(2) or low)
         if low > high or low < FIRST_YEAR or high > LAST_YEAR:
             raise FetchError(
-                f"years must be {FIRST_YEAR} to {LAST_YEAR}, got {piece!r}"
+                f"years must be {FIRST_YEAR} to {LAST_YEAR}, got {shown(repr(piece))}"
             )
         years.update(range(low, high + 1))
     return sorted(years)
@@ -315,7 +324,7 @@ def _sha256_of(path: Path) -> str:
                 h.update(chunk)
     except OSError as e:
         raise FetchError(
-            f"cannot read {path}: {e}. Check the file, then run fetch again."
+            f"cannot read {shown(path)}: {e}. Check the file, then run fetch again."
         ) from e
     return h.hexdigest()
 
@@ -339,18 +348,18 @@ def _check_zip(path: Path) -> None:
             check_members(zf)
     except zipfile.BadZipFile as e:
         raise FetchError(
-            f"{path.name} is not a zip file. Delete it, then run fetch again."
+            f"{shown(path.name)} is not a zip file. Delete it, then run fetch again."
         ) from e
     except OSError as e:
         raise FetchError(
-            f"cannot read {path}: {e}. Check the file, then run fetch again."
+            f"cannot read {shown(path)}: {e}. Check the file, then run fetch again."
         ) from e
 
 
 def _no_symlink(path: Path) -> None:
     if path.is_symlink():
         raise FetchError(
-            f"refusing to write through a symlink: {path}."
+            f"refusing to write through a symlink: {shown(path)}."
             " Remove the symlink, then run fetch again."
         )
 
@@ -363,7 +372,7 @@ def open_new_file(path: Path) -> IO[bytes]:
         return os.fdopen(os.open(path, flags, 0o600), "wb")
     except OSError as e:
         raise FetchError(
-            f"cannot write {path}: {e}. Check the folder permissions."
+            f"cannot write {shown(path)}: {e}. Check the folder permissions."
         ) from e
 
 
@@ -376,13 +385,13 @@ def _stream(source: Source, part: Path, opener: Opener) -> tuple[str, int]:
                 size += len(chunk)
                 if size > MAX_ZIP_BYTES:
                     raise FetchError(
-                        f"{source.url} is larger than {MAX_ZIP_BYTES} bytes"
+                        f"{shown(source.url)} is larger than {MAX_ZIP_BYTES} bytes"
                     )
                 h.update(chunk)
                 f.write(chunk)
     except (OSError, http.client.HTTPException) as e:
         raise FetchError(
-            f"download of {source.url} failed: {e}."
+            f"download of {shown(source.url)} failed: {e}."
             " Check the connection, then run fetch again."
         ) from e
     return h.hexdigest(), size
@@ -394,7 +403,9 @@ def _download(source: Source, folder: Path, opener: Opener) -> FetchedFile:
     _no_symlink(final)
     _no_symlink(part)
     if final.exists() and not final.is_file():
-        raise FetchError(f"{final} is not a file. Remove it, then run fetch again.")
+        raise FetchError(
+            f"{shown(final)} is not a file. Remove it, then run fetch again."
+        )
     if final.exists() and _sha256_of(final) == source.sha256:
         _check_zip(final)
         return FetchedFile(source.year, final, source.sha256, final.stat().st_size)

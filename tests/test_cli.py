@@ -10,27 +10,13 @@ import pytest
 import bridgeplan
 from bridgeplan import cache, cli, columnar, evaluate, fetch, measured, nbi, panel
 from bridgeplan.markov import EmControl
+from bridgeplan.safe_text import shown
 from nbi_fixtures import bridge_line, write_zip
 from panel_same import assert_same_panel
-
-COMMANDS = [
-    ["plan", "data/panel.npz"],
-]
 
 
 def test_version() -> None:
     assert bridgeplan.__version__
-
-
-@pytest.mark.parametrize("argv", COMMANDS)
-def test_stub_exits_2_with_message(
-    argv: list[str], capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert cli.main(argv) == 2
-    out = capsys.readouterr()
-    assert out.out == ""
-    assert "not built yet" in out.err
-    assert argv[0] in out.err
 
 
 def test_no_command_is_an_error() -> None:
@@ -40,9 +26,9 @@ def test_no_command_is_an_error() -> None:
 
 
 def test_defaults() -> None:
-    args = cli.build_parser().parse_args(["plan", "p.npz"])
-    assert args.budget_level == 1.0
-    assert args.plan_sample == 0.05
+    args = cli.build_parser().parse_args(["plan"])
+    assert (args.raw, args.out) == ("data/raw", "plan/")
+    assert (args.sample, args.seed, args.budget_level) == (0.05, 1, 1.0)
 
 
 def report(year: int, reasons: tuple[str, ...] = ()) -> nbi.YearReport:
@@ -172,7 +158,7 @@ def test_build_writes_the_cache(
     assert cli.main(argv) == 0
     text = capsys.readouterr().out
     assert "sample 1.0, 2 years, rows 3, bridges 2" in text
-    assert f"wrote {out}" in text
+    assert f"wrote {shown(out)}" in text
     hashes = {y: p.sha256 for y, p in pins.items()}
     loaded = cache.load_panel(out, hashes, 1.0)
     raw = {y: tmp_path / f"{y}.zip" for y in pins}
@@ -487,7 +473,7 @@ def test_evaluate_writes_results_and_prints_a_summary(
     assert "cohort minus persistence, log loss" in text
     assert "cohort minus empirical, log loss" in text
     assert "multi-step origin 2016" in text
-    assert f"wrote {out / 'results.json'}" in text
+    assert f"wrote {shown(out / 'results.json')}" in text
     data = json.loads((out / "results.json").read_text(encoding="ascii"))
     assert data["inputs"]["years"] == [2020, 2021]
     assert data["inputs"]["sha256"]["2020"] == pins[2020].sha256

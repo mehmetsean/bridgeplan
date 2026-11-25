@@ -4,7 +4,7 @@ Status: Proposed
 
 ## Context
 
-ADR 21 built the solver and the baselines. Each method returns a plan, a set of option rows. This record covers the numbers reported for a plan and the interval around them. The `plan` command and the output files are not part of it.
+ADR 21 built the solver and the baselines. Each method returns a plan, a set of option rows. This record covers the numbers reported for a plan and the interval around them. The `plan` command and the output files are in ADR 23.
 
 ## Options
 

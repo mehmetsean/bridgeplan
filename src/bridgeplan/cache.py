@@ -14,6 +14,7 @@ import numpy as np
 
 import bridgeplan
 from bridgeplan import fetch
+from bridgeplan.safe_text import shown
 from bridgeplan.types import (
     NARROW,
     STATE_TYPE,
@@ -53,16 +54,23 @@ class CacheError(Exception):
 
 def check_target(path: Path, inputs: Iterable[Path] = ()) -> None:
     if path.is_symlink():
-        raise CacheError(f"{path} is a symbolic link. Choose a normal file path.")
+        raise CacheError(
+            f"{shown(path)} is a symbolic link. Choose a normal file path."
+        )
     if path.exists() and not path.is_file():
-        raise CacheError(f"{path} is not a regular file. Choose a normal file path.")
+        raise CacheError(
+            f"{shown(path)} is not a regular file. Choose a normal file path."
+        )
     if not path.parent.is_dir():
         raise CacheError(
-            f"folder {path.parent} does not exist. Create it, or choose another --out."
+            f"folder {shown(path.parent)} does not exist."
+            " Create it, or choose another --out."
         )
     for source in inputs:
         if path.exists() and source.exists() and path.samefile(source):
-            raise CacheError(f"{path} is an input file. Choose another --out path.")
+            raise CacheError(
+                f"{shown(path)} is an input file. Choose another --out path."
+            )
 
 
 def save_panel(panel: Panel, path: Path, inputs: Mapping[int, str]) -> None:
@@ -111,9 +119,9 @@ def load_panel(
     sample: float | None = None,
 ) -> Panel:
     if not path.is_file():
-        raise CacheError(f"{path} does not exist. {REBUILD}")
+        raise CacheError(f"{shown(path)} does not exist. {REBUILD}")
     if path.stat().st_size > MAX_FILE_BYTES:
-        raise CacheError(f"{path} is over {MAX_FILE_BYTES} bytes. {REBUILD}")
+        raise CacheError(f"{shown(path)} is over {MAX_FILE_BYTES} bytes. {REBUILD}")
     try:
         with zipfile.ZipFile(path) as zf:
             check_members(path, zf)
@@ -121,7 +129,9 @@ def load_panel(
             check_meta(path, meta, inputs, sample)
             data = read_columns(path, zf, meta["rows"])
     except READ_ERRORS as e:
-        raise CacheError(f"cannot read {path}: {e!r}. {REBUILD}") from e
+        raise CacheError(
+            f"cannot read {shown(path)}: {shown(repr(e))}. {REBUILD}"
+        ) from e
     return build_panel(path, data, meta)
 
 
@@ -129,9 +139,9 @@ def check_members(path: Path, zf: zipfile.ZipFile) -> None:
     infos = zf.infolist()
     names = [i.filename for i in infos]
     if len(names) != len(set(names)) or set(names) != MEMBERS:
-        raise CacheError(f"{path} does not hold the expected arrays. {REBUILD}")
+        raise CacheError(f"{shown(path)} does not hold the expected arrays. {REBUILD}")
     if any(i.compress_type not in METHODS for i in infos):
-        raise CacheError(f"{path} uses an unexpected compression. {REBUILD}")
+        raise CacheError(f"{shown(path)} uses an unexpected compression. {REBUILD}")
 
 
 def read_member(
@@ -140,7 +150,7 @@ def read_member(
     dtype = COLUMN_TYPES.get(name, np.dtype(np.uint8))
     info = zf.getinfo(f"{name}.npy")
     if info.file_size > cap * dtype.itemsize + HEADER_SLACK:
-        raise CacheError(f"{path} member {name} is too large. {REBUILD}")
+        raise CacheError(f"{shown(path)} member {name} is too large. {REBUILD}")
     with zf.open(info) as f:
         return read_array(path, name, f, cap, dtype)
 
@@ -152,7 +162,7 @@ def read_columns(path: Path, zf: zipfile.ZipFile, rows: int) -> dict[str, Any]:
     }
     wrong = any(len(a) != rows for n, a in data.items() if n not in KEY_TYPES)
     if wrong or len(data["key_state"]) != len(data["key_structure"]):
-        raise CacheError(f"{path} columns do not fit together. {REBUILD}")
+        raise CacheError(f"{shown(path)} columns do not fit together. {REBUILD}")
     return data
 
 
@@ -166,19 +176,19 @@ def read_array(
         shape, _, found = np.lib.format.read_array_header_2_0(f)
     else:
         raise CacheError(
-            f"{path} member {name} has an unknown array version. {REBUILD}"
+            f"{shown(path)} member {name} has an unknown array version. {REBUILD}"
         )
     if found != dtype:
-        raise CacheError(f"{path} column {name} has type {found}. {REBUILD}")
+        raise CacheError(f"{shown(path)} column {name} has type {found}. {REBUILD}")
     if len(shape) != 1 or shape[0] > cap:
-        raise CacheError(f"{path} column {name} has shape {shape}. {REBUILD}")
+        raise CacheError(f"{shown(path)} column {name} has shape {shape}. {REBUILD}")
     out = np.empty(shape[0], dtype=dtype)
     view = out.view(np.uint8)
     for start in range(0, len(view), CHUNK):
         n = min(CHUNK, len(view) - start)
         part = f.read(n)
         if len(part) != n:
-            raise CacheError(f"{path} column {name} is cut short. {REBUILD}")
+            raise CacheError(f"{shown(path)} column {name} is cut short. {REBUILD}")
         view[start : start + n] = np.frombuffer(part, dtype=np.uint8)
     return out
 
@@ -187,9 +197,9 @@ def read_meta(path: Path, raw: Any) -> dict[str, Any]:
     try:
         meta = json.loads(raw.tobytes())
     except (ValueError, RecursionError) as e:
-        raise CacheError(f"{path} has no readable metadata. {REBUILD}") from e
+        raise CacheError(f"{shown(path)} has no readable metadata. {REBUILD}") from e
     if not isinstance(meta, dict) or not META_KEYS <= meta.keys():
-        raise CacheError(f"{path} has no readable metadata. {REBUILD}")
+        raise CacheError(f"{shown(path)} has no readable metadata. {REBUILD}")
     return meta
 
 
@@ -205,36 +215,42 @@ def check_meta(
     sample: float | None,
 ) -> None:
     if isinstance(meta["format"], bool) or not isinstance(meta["format"], int):
-        raise CacheError(f"{path} has a bad format value. {REBUILD}")
+        raise CacheError(f"{shown(path)} has a bad format value. {REBUILD}")
     if meta["format"] != FORMAT:
         raise CacheError(
-            f"{path} is format {meta['format']}, this version reads format {FORMAT}."
+            f"{shown(path)} is format {meta['format']},"
+            f" this version reads format {FORMAT}."
             f" {REBUILD}"
         )
     if meta["code_version"] != bridgeplan.__version__:
         raise CacheError(
-            f"{path} was built by bridgeplan {meta['code_version']}, this is"
+            f"{shown(path)} was built by bridgeplan"
+            f" {shown(meta['code_version'])}, this is"
             f" {bridgeplan.__version__}. {REBUILD}"
         )
     found = meta["sample"]
     if isinstance(found, bool) or not isinstance(found, int | float):
-        raise CacheError(f"{path} has a bad sample value. {REBUILD}")
+        raise CacheError(f"{shown(path)} has a bad sample value. {REBUILD}")
     if not 0 < found <= 1:
-        raise CacheError(f"{path} has sample {found}, outside 0 to 1. {REBUILD}")
+        raise CacheError(f"{shown(path)} has sample {found}, outside 0 to 1. {REBUILD}")
     if sample is not None and found != sample:
-        raise CacheError(f"{path} has sample {found}, expected {sample}. {REBUILD}")
+        raise CacheError(
+            f"{shown(path)} has sample {found}, expected {sample}. {REBUILD}"
+        )
     origin = meta["max_file_year"]
     if origin is not None and not is_year(origin):
-        raise CacheError(f"{path} has a bad max_file_year. {REBUILD}")
+        raise CacheError(f"{shown(path)} has a bad max_file_year. {REBUILD}")
     rows = meta["rows"]
     if isinstance(rows, bool) or not isinstance(rows, int):
-        raise CacheError(f"{path} has a bad row count. {REBUILD}")
+        raise CacheError(f"{shown(path)} has a bad row count. {REBUILD}")
     if not 0 <= rows <= MAX_ROWS:
-        raise CacheError(f"{path} claims {rows} rows, over {MAX_ROWS}. {REBUILD}")
+        raise CacheError(
+            f"{shown(path)} claims {rows} rows, over {MAX_ROWS}. {REBUILD}"
+        )
     want = {str(y): h for y, h in inputs.items()}
     if meta.get("sha256") != want:
         raise CacheError(
-            f"{path} was built from other input files (years or sha256 differ)."
+            f"{shown(path)} was built from other input files (years or sha256 differ)."
             f" {REBUILD}"
         )
 
@@ -254,7 +270,7 @@ def check_values(path: Path, data: dict[str, Any]) -> None:
         bad |= bool(bridge.min() < 0 or bridge.max() >= len(data["key_state"]))
         bad |= bool((bridge[1:] < bridge[:-1]).any())
     if bad:
-        raise CacheError(f"{path} has values out of range. {REBUILD}")
+        raise CacheError(f"{shown(path)} has values out of range. {REBUILD}")
 
 
 def build_panel(path: Path, data: dict[str, Any], meta: dict[str, Any]) -> Panel:
@@ -268,9 +284,11 @@ def build_panel(path: Path, data: dict[str, Any], meta: dict[str, Any]) -> Panel
         if any(v < 0 for c in counts.by_year.values() for v in c.values()):
             raise ValueError("negative count")
     except (AttributeError, TypeError, ValueError, OverflowError) as e:
-        raise CacheError(f"{path} has bad counts: {e!r}. {REBUILD}") from e
+        raise CacheError(
+            f"{shown(path)} has bad counts: {shown(repr(e))}. {REBUILD}"
+        ) from e
     if not all(is_year(y) for y in counts.by_year):
-        raise CacheError(f"{path} has bad counts: year out of range. {REBUILD}")
+        raise CacheError(f"{shown(path)} has bad counts: year out of range. {REBUILD}")
     check_values(path, data)
     return Panel(
         counts=counts,

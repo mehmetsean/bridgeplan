@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from html.parser import HTMLParser
 from pathlib import Path
 
+from bridgeplan.safe_text import shown
+
 FIPS = {
     "Alabama": "01", "Alaska": "02", "Arizona": "04", "Arkansas": "05",
     "California": "06", "Colorado": "08", "Connecticut": "09", "Delaware": "10",
@@ -115,13 +117,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         text = to_csv(parse_page(args.page.read_text(encoding="utf-8"), args.rows))
     except (ValueError, OSError) as e:
-        print(f"error: {e}", file=sys.stderr)
+        print(f"error: {shown(e, 400)}", file=sys.stderr)
         return 1
     if args.mode == "build":
         path.write_text(text, encoding="utf-8")
         return 0
     if path.read_text(encoding="utf-8") != text:
-        print(f"error: {path} differs from the page", file=sys.stderr)
+        print(f"error: {shown(path)} differs from the page", file=sys.stderr)
         return 1
     print("csv matches the page")
     return 0

@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 
 from bridgeplan.panel import deck_area
+from bridgeplan.safe_text import shown
 from bridgeplan.types import BridgeTable, FloatArray, IntArray, Panel, TextArray
 
 __all__ = [
@@ -38,13 +39,13 @@ def sqft_of(area_sqm: FloatArray) -> FloatArray:
 
 
 def cost_error(path: Path, line: int, why: str) -> ValueError:
-    return ValueError(f"{path.name} line {line}: {why}")
+    return ValueError(f"{shown(path.name)} line {line}: {why}")
 
 
 def cost_number(path: Path, line: int, text: str) -> int:
     if not (text.isascii() and text.isdigit()) or int(text) == 0:
         raise cost_error(
-            path, line, f"cost must be a positive whole number, got {text!r}"
+            path, line, f"cost must be a positive whole number, got {shown(repr(text))}"
         )
     return int(text)
 
@@ -54,9 +55,9 @@ def load_unit_costs(path: Path = COSTS_FILE) -> UnitCosts:
         text = path.read_text(encoding="utf-8")
         rows = list(csv.reader(text.splitlines()))
     except (UnicodeDecodeError, csv.Error) as e:
-        raise ValueError(f"{path.name}: cannot read as csv text ({e})") from e
+        raise ValueError(f"{shown(path.name)}: cannot read as csv text ({e})") from e
     if not rows or rows[0] != HEADER:
-        raise ValueError(f"{path.name}: header must be {','.join(HEADER)}")
+        raise ValueError(f"{shown(path.name)}: header must be {','.join(HEADER)}")
     names: dict[str, str] = {}
     nhs: dict[str, int] = {}
     non_nhs: dict[str, int] = {}
@@ -67,14 +68,16 @@ def load_unit_costs(path: Path = COSTS_FILE) -> UnitCosts:
             )
         fips = row[0]
         if len(fips) != 2 or not (fips.isascii() and fips.isdigit()):
-            raise cost_error(path, line, f"fips must be two digits, got {fips!r}")
+            raise cost_error(
+                path, line, f"fips must be two digits, got {shown(repr(fips))}"
+            )
         if fips in names:
             raise cost_error(path, line, f"duplicate fips {fips}")
         names[fips] = row[1]
         nhs[fips] = cost_number(path, line, row[2])
         non_nhs[fips] = cost_number(path, line, row[3])
     if not names:
-        raise ValueError(f"{path.name}: no data rows")
+        raise ValueError(f"{shown(path.name)}: no data rows")
     return UnitCosts(names, nhs, non_nhs)
 
 
@@ -84,7 +87,7 @@ def unit_cost(costs: UnitCosts, state: TextArray, nhs: IntArray) -> FloatArray:
     for code in np.unique(state):
         fips = bytes(code)[:2].decode("latin-1")
         if fips not in costs.names:
-            raise ValueError(f"no unit cost for state code {fips!r}")
+            raise ValueError(f"no unit cost for state code {shown(repr(fips))}")
         rows = state == code
         out[rows] = np.where(nhs[rows] == 1, costs.nhs[fips], costs.non_nhs[fips])
     return out
