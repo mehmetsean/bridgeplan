@@ -31,7 +31,7 @@ Greedy is O(N log N) for N rows. Step 2 and the split in step 4 are O(N) after t
 ## Limits
 
 - Step 4 is a heuristic. Its gap is against an upper bound, so it can overstate the distance to the optimum.
-- A benchmark that measures the ladder against `solve_milp` is planned (spec item 8). How many rows step 2 removes on a large menu is not measured here.
+- `benchmarks/bench_plan.py` runs the ladder next to the three baselines and prints the rows before and after pruning, the LP bound, the MILP status and the step. It does not run `solve_milp` as a second reference; the exact reference check is in tests/test_ladder.py on small menus. The results in docs/benchmark.md cover the examples panel only.
 - F at most T, the number of budget rows, holds for a basic solution (ADR 21). Step 4 frees the fractional bridges plus the near ties, so a menu with many ties frees more.
 
 ## Check
