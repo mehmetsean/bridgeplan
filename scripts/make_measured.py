@@ -5,9 +5,10 @@ Usage:
   python scripts/make_measured.py --check [--examples examples]
 
 The block comes from examples/ only: EM runs a fixed 500 steps and the kappa
-grid has 3 values. Chain values are compared within 1e-6, panel counts and
-baseline scores within 1e-9. --check reads examples/ and the json, so CI needs
-no download. These numbers are regression values, not results.
+grid has 3 values. build keeps the full block of an existing file. Chain
+values are compared within 1e-6, panel counts and baseline scores within
+1e-9. --check reads examples/ and the json, so CI needs no download. These
+numbers are regression values, not results.
 """
 
 import argparse
@@ -18,7 +19,7 @@ from typing import Any
 
 import make_examples
 
-from bridgeplan import measured
+from bridgeplan import full_run, measured
 from bridgeplan.safe_text import shown
 
 MAX_LINES = 25
@@ -32,8 +33,9 @@ def build(
         print(f"make_measured: {shown(p, 400)}", file=sys.stderr)
     if problems:
         return 1
-    block = ci(folder)
-    out.write_text(measured.dump({"schema": measured.SCHEMA, "ci": block}), "ascii")
+    data = full_run.load_file(out) if out.exists() else {}
+    data.update({"schema": measured.SCHEMA, "ci": ci(folder)})
+    out.write_text(measured.dump(data), "ascii")
     print(f"wrote {shown(out)}")
     return 0
 

@@ -124,3 +124,29 @@ def test_the_committed_json_has_the_ci_settings() -> None:
     assert block["schema"] == measured.SCHEMA
     assert block["settings"] == measured.CI_SETTINGS.describe()
     assert set(block["baselines"]["windows"]) == {"2016", "2019", "2022"}
+
+
+def test_build_keeps_the_full_block_of_an_existing_file(
+    copy: Path, tmp_path: Path
+) -> None:
+    script = load()
+    out = tmp_path / "m.json"
+    out.write_text('{"schema": 0, "ci": {"old": 1}, "full": {"b": 2.5}}', "ascii")
+    assert (
+        script.main(["build", "--examples", str(copy), "--out", str(out)], fake_ci) == 0
+    )
+    data = json.loads(out.read_text(encoding="ascii"))
+    assert data == {"schema": 1, "ci": fake_ci(copy), "full": {"b": 2.5}}
+
+
+def test_build_stops_on_an_unreadable_existing_file(
+    copy: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    script = load()
+    out = tmp_path / "m.json"
+    out.write_text("{bad", "ascii")
+    assert (
+        script.main(["build", "--examples", str(copy), "--out", str(out)], fake_ci) == 1
+    )
+    assert "is not readable" in capsys.readouterr().err
+    assert out.read_text(encoding="ascii") == "{bad"
