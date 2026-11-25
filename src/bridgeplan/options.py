@@ -18,6 +18,8 @@ from bridgeplan.types import (
 )
 
 PLAN_YEARS = 10
+FEAS_TOL = 1e-9
+MAX_MAGNITUDE = 1e15
 REPLACE = 0
 REHAB = 1
 
@@ -183,6 +185,22 @@ def plan_spend(options: Options, plan: Plan, years: int) -> FloatArray:
     return out
 
 
+def fits(cost: float, left: float) -> bool:
+    """Cost fits left."""
+    return cost - left <= FEAS_TOL * max(abs(cost), abs(left))
+
+
+def plan_feasible(
+    options: Options, plan: Plan, budgets_: Sequence[float] | FloatArray
+) -> bool:
+    """One row per bridge, spend within budgets."""
+    bridges = options.bridge[plan.chosen].tolist()
+    if len(set(bridges)) != len(bridges):
+        return False
+    spend = plan_spend(options, plan, len(budgets_))
+    return all(fits(float(c), float(m)) for c, m in zip(spend, budgets_, strict=True))
+
+
 def check_menu(options: Options, budgets_: Sequence[float] | FloatArray) -> FloatArray:
     """Check inputs."""
     money = np.asarray(budgets_, dtype=np.float64)
@@ -190,6 +208,8 @@ def check_menu(options: Options, budgets_: Sequence[float] | FloatArray) -> Floa
         raise ValueError("budgets must be a non-empty list of finite numbers")
     if (money < 0).any():
         raise ValueError("budgets must be 0 or more")
+    if (money > MAX_MAGNITUDE).any():
+        raise ValueError(f"budgets must be at most {MAX_MAGNITUDE:g}")
     size = len(options)
     columns = (options.action, options.year, options.cost, options.benefit)
     if any(len(c) != size for c in columns):
@@ -204,4 +224,8 @@ def check_menu(options: Options, budgets_: Sequence[float] | FloatArray) -> Floa
         raise ValueError("costs and benefits must be finite")
     if (options.cost < 0).any():
         raise ValueError("costs must be 0 or more")
+    if options.cost.max() > MAX_MAGNITUDE:
+        raise ValueError(f"costs must be at most {MAX_MAGNITUDE:g}")
+    if np.abs(options.benefit).max() > MAX_MAGNITUDE:
+        raise ValueError(f"benefits must be within {MAX_MAGNITUDE:g} of 0")
     return money

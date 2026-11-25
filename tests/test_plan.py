@@ -125,7 +125,7 @@ def limit_nodes(monkeypatch: pytest.MonkeyPatch, nodes: int) -> None:
     monkeypatch.setattr(plan_module, "new_solver", limited)
 
 
-def test_node_limit_with_a_plan_is_stopped_not_optimal(
+def test_node_limit_with_a_plan_is_solution_limit_not_optimal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     options = random_options(60, 10, 3)
@@ -133,7 +133,7 @@ def test_node_limit_with_a_plan_is_stopped_not_optimal(
     exact = solve_milp(options, money, SolveSettings(60.0, 0.0, 1))
     limit_nodes(monkeypatch, 1)
     got = solve_milp(options, money, SolveSettings(60.0, 0.0, 1))
-    assert got.status == "stopped"
+    assert got.status == "solution_limit"
     assert got.found
     assert len(got.plan.chosen) > 0
     assert 0.0 < got.gap < 1.0
@@ -144,14 +144,14 @@ def test_node_limit_with_a_plan_is_stopped_not_optimal(
     assert (plan_spend(options, got.plan, 10) <= np.array(money) + 1e-6).all()
 
 
-def test_node_limit_before_any_plan_is_stopped_with_no_plan(
+def test_node_limit_before_any_plan_has_no_plan(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     options = random_options(60, 10, 3)
     money = [options.cost.sum() / 400] * 10
     limit_nodes(monkeypatch, 0)
     got = solve_milp(options, money, SolveSettings(60.0, 0.0, 1))
-    assert got.status == "stopped"
+    assert got.status == "solution_limit"
     assert not got.found
     assert got.plan.chosen.tolist() == []
 

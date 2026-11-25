@@ -8,6 +8,7 @@ from bridgeplan.options import (
     Options,
     Plan,
     check_menu,
+    fits,
     make_plan,
 )
 from bridgeplan.types import (
@@ -95,10 +96,10 @@ def walk(
             if rating[i, t] > REHAB_MAX:
                 break
             row = row_for(i, t)
-            if treated[i] or row < 0 or cost[row] > left:
+            if treated[i] or row < 0 or not fits(cost[row], left):
                 continue
             treated[i] = True
-            left -= cost[row]
+            left = max(left - cost[row], 0.0)
             chosen.append(row)
     return make_plan(options, chosen)
 
@@ -147,9 +148,9 @@ def greedy_ratio(options: Options, budgets: Sequence[float]) -> Plan:
     chosen: list[int] = []
     for row in order.tolist():
         t = year[row] - 1
-        if bridge[row] in treated or cost[row] > left[t]:
+        if bridge[row] in treated or not fits(cost[row], left[t]):
             continue
         treated.add(bridge[row])
-        left[t] -= cost[row]
+        left[t] = max(left[t] - cost[row], 0.0)
         chosen.append(row)
     return make_plan(options, chosen)
