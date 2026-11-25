@@ -8,8 +8,8 @@ The project is a public portfolio piece. Data from an employer or an agency acco
 
 ## Decision
 
-Use only public FHWA National Bridge Inventory files and public literature. The default sample and plan portfolio mix all states. A single state will be chosen only by the user with a --state option, and only in their own output folder.
+Use only public FHWA National Bridge Inventory files and public literature. The default sample and plan portfolio mix all states. A single state is planned to be chosen only by the user with a --state option, and only in their own output folder.
 
 ## Consequences
 
-Every number will be recomputable by anyone from the same public files once the pipeline is built. Results are not tied to any owner's network. The CLI will write per-bridge rows only to the user's own output folder.
+Every number is planned to be recomputable by anyone from the same public files. Results are not tied to any owner's network. The plan command writes per-bridge rows only to the user's own output folder.
