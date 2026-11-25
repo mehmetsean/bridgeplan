@@ -4,7 +4,6 @@ Poor share is poor deck area over total deck area, per plan year. A treated
 bridge follows the poor curve after its action from the action year on.
 """
 
-import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -18,6 +17,7 @@ from bridgeplan.options import (
     check_plan,
     plan_spend,
     poor_after,
+    verified_total,
 )
 from bridgeplan.risk import ActionEffects, pof
 from bridgeplan.types import BridgeTable, CohortModel, FloatArray, MarkovModel
@@ -78,9 +78,7 @@ def summarize(
     share = (curves * area[:, None]).sum(axis=0) / area.sum()
     spend = plan_spend(item.options, item.plan, years)
     total = float(spend.sum())
-    avoided = float(item.options.benefit[item.plan.chosen].sum())
-    if not math.isclose(avoided, item.plan.objective, rel_tol=1e-9, abs_tol=1e-9):
-        raise ValueError("plan objective does not match its option rows")
+    avoided = verified_total(item.options, item.plan)
     return PlanMetrics(
         method=item.name,
         avoided=avoided,
@@ -104,8 +102,12 @@ def compare_plans(
     if table.deck_area is None:
         raise ValueError("table needs deck_area")
     area = table.deck_area
+    if tail_years < 0:
+        raise ValueError("tail_years must be 0 or more")
+    if len(area) == 0 or not 0 < float(area.sum()) < float("inf"):
+        raise ValueError("total deck area must be above 0 and finite")
     for item in items:
-        check_plan(item.options, item.plan, len(table))
+        check_plan(item.options, item.plan, len(table), PLAN_YEARS)
     base = pof(model, table, PLAN_YEARS + tail_years, start_year)
     none = np.zeros(0, dtype=np.int64)
     empty = MethodPlan(

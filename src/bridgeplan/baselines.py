@@ -70,8 +70,6 @@ def menu_best(options: Options, n: int, years: int) -> IntArray:
 def full_grid(options: Options, n: int, years: int) -> IntArray:
     """Row grid."""
     out = np.full((2, years, n), -1, dtype=np.int64)
-    if len(options) and (options.action.min() < 0 or options.action.max() > 1):
-        raise ValueError("actions must be 0 or 1")
     out[options.action, options.year - 1, options.bridge] = np.arange(len(options))
     if (out < 0).any() or (out >= 0).sum() != len(options):
         raise ValueError("options must hold every bridge, action and year once")

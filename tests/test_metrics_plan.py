@@ -121,6 +121,51 @@ def test_a_wrong_objective_is_refused() -> None:
         compare_plans(MODEL, TABLE, EFFECTS, 2026, 0, [item])
 
 
+def test_negative_tail_is_refused() -> None:
+    with pytest.raises(ValueError, match=re.escape("tail_years must be 0 or more")):
+        run([], tail=-1)
+
+
+@pytest.mark.parametrize("area", [[], [0.0, 0.0]])
+def test_no_deck_area_is_refused(area: list[float]) -> None:
+    table = plan_table([5, 7][: len(area)], area)
+    with pytest.raises(
+        ValueError, match=re.escape("total deck area must be above 0 and finite")
+    ):
+        compare_plans(MODEL, table, EFFECTS, 2026, 0, [])
+
+
+BAD_ROWS = [
+    ((0, 0, 0, 1.0, 1.0), "option years must be from 1 to 10"),
+    ((0, 0, 11, 1.0, 1.0), "option years must be from 1 to 10"),
+    ((0, 2, 1, 1.0, 1.0), "actions must be 0 or 1"),
+    ((0, 0, 1, -1.0, 1.0), "costs must be 0 or more"),
+    ((0, 0, 1, float("nan"), 1.0), "costs and benefits must be finite"),
+    ((0, 0, 1, float("inf"), 1.0), "costs and benefits must be finite"),
+]
+
+
+@pytest.mark.parametrize(("row", "message"), BAD_ROWS)
+def test_bad_option_rows_are_refused(
+    row: tuple[int, int, int, float, float], message: str
+) -> None:
+    options = options_of([row])
+    item = MethodPlan("bad", options, make_plan(options, [0]))
+    with pytest.raises(ValueError, match=re.escape(message)):
+        compare_plans(MODEL, TABLE, EFFECTS, 2026, 0, [item])
+
+
+@pytest.mark.parametrize("chosen", [np.array([0.0]), np.array([[0]]), np.array([True])])
+def test_a_bad_chosen_array_is_refused(chosen: np.ndarray) -> None:
+    options = options_of(ROWS)
+    item = MethodPlan("bad", options, Plan(chosen, 500.0))
+    with pytest.raises(
+        ValueError,
+        match=re.escape("chosen must be a 1-D array of whole numbers"),
+    ):
+        compare_plans(MODEL, TABLE, EFFECTS, 2026, 0, [item])
+
+
 def test_a_plan_beyond_the_table_is_refused() -> None:
     options = options_of([(2, REPLACE, 6, 1.0, 1.0)])
     item = MethodPlan("far", options, make_plan(options, [0]))

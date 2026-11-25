@@ -99,12 +99,44 @@ def test_negative_n_bridges_is_refused() -> None:
         plan_intervals(options, empty, -1)
 
 
-def test_a_negative_bridge_number_is_refused() -> None:
-    options = options_of([(-1, 0, 1, 1.0, 1.0)])
-    with pytest.raises(
-        ValueError, match=re.escape("a chosen option names a negative bridge")
-    ):
+BAD_ROWS = [
+    ((-1, 0, 1, 1.0, 1.0), "bridge numbers must be 0 or more"),
+    ((0, 0, 0, 1.0, 1.0), "option years must be from 1 to 10"),
+    ((0, 0, 11, 1.0, 1.0), "option years must be from 1 to 10"),
+    ((0, 2, 1, 1.0, 1.0), "actions must be 0 or 1"),
+    ((0, -1, 1, 1.0, 1.0), "actions must be 0 or 1"),
+    ((0, 0, 1, -1.0, 1.0), "costs must be 0 or more"),
+    ((0, 0, 1, float("nan"), 1.0), "costs and benefits must be finite"),
+    ((0, 0, 1, float("inf"), 1.0), "costs and benefits must be finite"),
+    ((0, 0, 1, 1.0, float("nan")), "costs and benefits must be finite"),
+]
+
+
+@pytest.mark.parametrize(("row", "message"), BAD_ROWS)
+def test_bad_option_rows_are_refused(
+    row: tuple[int, int, int, float, float], message: str
+) -> None:
+    options = options_of([row])
+    with pytest.raises(ValueError, match=re.escape(message)):
         plan_intervals(options, make_plan(options, [0]), 3)
+
+
+def test_a_wrong_objective_is_refused() -> None:
+    options = options_of([(0, 0, 1, 1.0, 5.0)])
+    with pytest.raises(
+        ValueError, match=re.escape("plan objective does not match its option rows")
+    ):
+        plan_intervals(options, Plan(np.array([0]), 4.0), 3)
+
+
+@pytest.mark.parametrize("chosen", [np.array([0.0]), np.array([[0]]), np.array([True])])
+def test_a_bad_chosen_array_is_refused(chosen: np.ndarray) -> None:
+    options = options_of([(0, 0, 1, 1.0, 5.0)])
+    with pytest.raises(
+        ValueError,
+        match=re.escape("chosen must be a 1-D array of whole numbers"),
+    ):
+        plan_intervals(options, Plan(chosen, 5.0), 3)
 
 
 def test_a_row_outside_the_options_is_refused() -> None:
