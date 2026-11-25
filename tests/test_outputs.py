@@ -1,7 +1,8 @@
 import csv
 import io
 import re
-from dataclasses import replace
+import tempfile
+from dataclasses import fields, replace
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from bridgeplan import outputs
+from bridgeplan.assumptions import Assumptions
 from bridgeplan.safe_text import shown
 from bridgeplan.types import BridgeKey
 from outputs_helpers import hand_result, small_result, with_seconds
@@ -112,19 +114,7 @@ def test_html_escapes_every_dynamic_value() -> None:
 def test_analysis_lists_the_required_content() -> None:
     result = small_result()
     for text in (outputs.analysis_md(result), outputs.analysis_html(result)):
-        for name in (
-            "tail_years",
-            "rehab_ratio",
-            "plan_sample",
-            "budget_levels",
-            "time_limit",
-            "gap",
-            "seed",
-            "min_cases",
-            "replace_fallback",
-            "rehab_fallback",
-            "kappa",
-        ):
+        for name in [*(f.name for f in fields(Assumptions)), "kappa"]:
             assert name in text.replace("\\_", "_")
         for label in (
             "solver status",
@@ -136,13 +126,17 @@ def test_analysis_lists_the_required_content() -> None:
             "fractional bridges F",
         ):
             assert label in text
-        for fixed in (
-            outputs.NOT_OWNER,
-            outputs.STATE_COST,
-            outputs.NOTICE,
-            outputs.DISCLAIMER,
-        ):
-            assert outputs.esc(fixed) in text or outputs.md_text(fixed) in text
+    page = outputs.analysis_html(result)
+    note = outputs.analysis_md(result)
+    for fixed in (
+        outputs.NOT_OWNER,
+        outputs.STATE_COST,
+        outputs.NOTICE,
+        outputs.DISCLAIMER,
+        outputs.SOURCE_NOTE,
+    ):
+        assert outputs.esc(fixed) in page
+        assert outputs.md_text(fixed) in note
         assert "optimal" in text
         assert "https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm" in text
 
@@ -301,3 +295,22 @@ def test_only_the_solver_time_line_changes_between_runs(tmp_path: Path) -> None:
         assert len(one) == len(two)
         assert len(changed) == 1
         assert "time seconds" in changed[0]
+
+
+@given(st.integers(min_value=0, max_value=0o777))
+@settings(max_examples=40, deadline=None)
+def test_write_never_raises_more_than_a_clean_error_for_any_folder_mode(
+    mode: int,
+) -> None:
+    with tempfile.TemporaryDirectory() as name:
+        out = Path(name) / "o"
+        out.mkdir()
+        out.chmod(mode)
+        try:
+            outputs.write_analysis(out, hand_result())
+        except (outputs.OutputError, OSError):
+            assert not (mode & 0o300 == 0o300)
+        else:
+            assert mode & 0o300 == 0o300
+        finally:
+            out.chmod(0o700)

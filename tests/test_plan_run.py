@@ -10,7 +10,6 @@ from bridgeplan.risk import REHAB_FALLBACK, REPLACE_FALLBACK, action_effects
 from bridgeplan.types import NARROW, Counts, Panel
 from outputs_helpers import COSTS, SMALL, small_parts, small_result, tiny_panel
 
-# rows: bridge, year, month, rating, file_year
 ROWS = [
     (0, 2020, 6, 6, 2020),
     (0, 2024, 6, 5, 2025),

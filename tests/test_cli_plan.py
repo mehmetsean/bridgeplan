@@ -233,3 +233,22 @@ def test_a_long_raw_path_in_an_error_is_cut(
     err = capsys.readouterr().err
     assert "\x07" not in err
     assert "..." in err
+
+
+def test_plan_into_a_read_only_folder_is_a_clean_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    use_tiny_panel(monkeypatch, [])
+    out = tmp_path / "ro"
+    out.mkdir()
+    out.chmod(0o500)
+    try:
+        assert cli.run_plan(str(tmp_path), 0.25, 1, 1.0, str(out), pins) == 1
+    finally:
+        out.chmod(0o700)
+    assert "Run bridgeplan plan again" in capsys.readouterr().err
+    assert list(out.iterdir()) == []
