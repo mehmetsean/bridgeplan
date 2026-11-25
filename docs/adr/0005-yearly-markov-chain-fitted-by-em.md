@@ -12,4 +12,4 @@ Fit one yearly transition matrix per cohort by expectation maximization, where a
 
 ## Consequences
 
-All routine inspection pairs will be used and the same matrix serves one-step scoring and the 10-year plan. Each EM step does not grow with the number of transitions. A 2-year matrix can have more than one yearly root, so several starts will run and their difference will be reported.
+All routine inspection pairs are used and the same matrix serves one-step scoring and the 10-year plan. Each EM step does not grow with the number of transitions. A 2-year matrix can have more than one yearly root, so several starts run and their difference is reported.

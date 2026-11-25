@@ -8,7 +8,7 @@ A random split by bridge measures fit on bridges like the training ones, not for
 
 ## Decision
 
-Score on rolling origins 2016, 2019 and 2022. Training and tuning rows come only from files up to the origin, deduplicated per origin with the latest file up to that origin winning. Only the evaluate module reads outcomes after an origin. Tests will rewrite files after the origin and check that nothing in training or in test inputs changes.
+Score on rolling origins 2016, 2019 and 2022. Training and tuning rows come only from files up to the origin, deduplicated per origin with the latest file up to that origin winning. Only the evaluate module reads outcomes after an origin. Tests rewrite files after the origin and check that nothing in training or in test inputs changes.
 
 ## Consequences
 

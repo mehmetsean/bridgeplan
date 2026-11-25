@@ -25,3 +25,4 @@
 - [0023 Plan outputs and the plan command](0023-plan-outputs-and-command.md)
 - [0024 Size ladder](0024-size-ladder.md)
 - [0025 Static demo site](0025-static-demo-site.md)
+- [0026 The full run and the README numbers](0026-full-run-and-readme-numbers.md)
