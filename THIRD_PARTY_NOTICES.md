@@ -14,3 +14,16 @@ The all rights reserved notice in LICENSE covers bridgeplan's own code and text.
 | highspy | 1.16.0 | MIT |
 
 Check: `python -c "from importlib.metadata import metadata; print(metadata('numpy')['License-Expression'], metadata('highspy')['License-Expression'])"`
+
+## Development tools for the browser check
+
+Used only by `tools/browser-check`, never by the package or the demo page. The versions are pinned in `tools/browser-check/package-lock.json`.
+
+| Package | Version | License as listed in the lock file |
+|---|---|---|
+| playwright | 1.64.1 | Apache-2.0 |
+| playwright-core | 1.64.1 and 1.65.1 | Apache-2.0 |
+| @axe-core/playwright | 4.14.0 | MPL-2.0 |
+| axe-core | 4.14.1 | MPL-2.0 |
+
+Check: `node -e 'const l=require("./tools/browser-check/package-lock.json"); for (const [k, v] of Object.entries(l.packages)) if (k) console.log(k, v.version, v.license)'`

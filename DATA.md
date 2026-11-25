@@ -24,4 +24,5 @@ This file is a short version. The full record (page update dates, the notice fro
 - Fields: state, structure, year, month, rating (lowest applicable rating, ADR 4), culvert flag, year built, year reconstructed, inspection frequency in months, material, length, deck width, approach width, NHS code and the year of the file the row came from.
 - Changes bridgeplan made: field selection, hash sampling, one row per bridge and inspection month (later file wins), rows with no usable rating dropped. Counts of each drop are in ADR 11.
 - Size cap: 3 MB in total, checked by `build` and `--check`. The real total is not measured yet. `manifest.json` has the sha256 and row count of each file and the url and sha256 of each source zip used.
+- Used by: `site/data.json` holds aggregates computed from this sample and from `src/bridgeplan/measured.json` (no bridge ids). They are regression values for the sample, not results for the whole country. Check: `python scripts/make_site_data.py --check`.
 - Make it: `bridgeplan fetch`, then `python scripts/make_examples.py build data/raw`. Check it: `python scripts/make_examples.py --check` (no download needed).

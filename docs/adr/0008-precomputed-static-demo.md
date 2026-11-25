@@ -8,8 +8,8 @@ A browser solver would need Pyodide with highspy and more testing. The first rel
 
 ## Decision
 
-The v0.1 demo is planned to be a static site built from precomputed JSON by a script in the repo. It runs no solver and loads no user data. In-browser re-planning is planned for v0.2.
+The v0.1 demo is a static site built from precomputed JSON by a script in the repo (ADR 25). It runs no solver and loads no user data. In-browser re-planning is planned for v0.2.
 
 ## Consequences
 
-The page is planned to be small and easy to test. Visitors cannot change inputs in v0.1.
+The page is small and easy to test. Visitors cannot change inputs in v0.1.

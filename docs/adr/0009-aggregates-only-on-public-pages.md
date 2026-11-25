@@ -8,7 +8,7 @@ A list of named bridges with forecasts could read as a verdict on one bridge or 
 
 ## Decision
 
-The README, the demo and the docs will show aggregates only. The CLI writes per-bridge rows only to the user's own output folder, next to the disclaimer.
+The README, the demo and the docs show aggregates only. The CLI writes per-bridge rows only to the user's own output folder, next to the disclaimer.
 
 ## Consequences
 

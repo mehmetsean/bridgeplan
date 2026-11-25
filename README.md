@@ -2,7 +2,7 @@
 
 Planned: bridge deterioration forecasts and budget-limited work plans from public FHWA National Bridge Inventory data, to be measured on forward holdout years.
 
-Status: early. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). The NBI reader (field table, record parser and layout gate), `bridgeplan fetch` and `bridgeplan build` exist. The fields, units and measured file sizes are in [docs/nbi_fields.md](docs/nbi_fields.md). The Markov models, the evaluation, the deck area and FHWA state unit costs, `assumptions.json` and the plan options (cost and benefit per bridge, action and year, with pruning and budgets) exist. The MILP and LP bound solvers and the three baselines (worst-first, worst-first-menu, greedy ratio) exist. The plan metrics (expected values for do nothing and each method) and the plan intervals (a bootstrap over bridges for a fixed plan, conditional on the fitted model) exist. The output files (metrics.csv, plan.csv, analysis.md, analysis.html and README.txt) and the `plan` command exist. The size ladder (pruning, reduced-cost fixing, a greedy start and a fix-and-solve step for runs that hit the time limit) exists. The benchmark script (`benchmarks/bench_plan.py`, with a quick form) exists; its measured numbers in [docs/benchmark.md](docs/benchmark.md) are a one-machine snapshot on the examples panel only, not the full NBI files; a new run of the script does not give them exactly, and the tests check only the structure and the arithmetic. Check: the full `pytest` suite.
+Status: early. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). The NBI reader (field table, record parser and layout gate), `bridgeplan fetch` and `bridgeplan build` exist. The fields, units and measured file sizes are in [docs/nbi_fields.md](docs/nbi_fields.md). The Markov models, the evaluation, the deck area and FHWA state unit costs, `assumptions.json` and the plan options (cost and benefit per bridge, action and year, with pruning and budgets) exist. The MILP and LP bound solvers and the three baselines (worst-first, worst-first-menu, greedy ratio) exist. The plan metrics (expected values for do nothing and each method) and the plan intervals (a bootstrap over bridges for a fixed plan, conditional on the fitted model) exist. The output files (metrics.csv, plan.csv, analysis.md, analysis.html and README.txt) and the `plan` command exist. The size ladder (pruning, reduced-cost fixing, a greedy start and a fix-and-solve step for runs that hit the time limit) exists. The benchmark script (`benchmarks/bench_plan.py`, with a quick form) exists; its measured numbers in [docs/benchmark.md](docs/benchmark.md) are a one-machine snapshot on the examples panel only, not the full NBI files; a new run of the script does not give them exactly, and the tests check only the structure and the arithmetic. The static demo (`site/`: forecast scores, the reliability chart, the pooled matrix and the plans for five budget levels, with its data file, `scripts/make_site_data.py` and a browser check) exists ([ADR 25](docs/adr/0025-static-demo-site.md)). Check: the full `pytest` suite.
 
 Decision support only, not engineering, legal, tax, accounting, financial or assurance advice. Not a bridge inspection, safety assessment or load rating. No guarantee of compliance with any rule or of any result. Condition ratings are inspector judgments from visual inspections. Forecasts are statistical, are expected to be wrong for many single bridges, and rest on the assumptions shown. Do not use for route clearance. Not affiliated with or endorsed by FHWA or USDOT.
 
@@ -22,6 +22,10 @@ This is planned and not built yet: `bridgeplan reproduce` without `--quick` prin
 
 Version 0.1 is planned to cover NBI files in the Coding Guide format for 2000 to 2025.
 
+## Demo
+
+`python -m http.server --directory site` serves the demo page at http://127.0.0.1:8000. It shows aggregates only, drawn from `site/data.json`, and loads nothing from other hosts. The numbers come from the `examples/` 0.25 percent sample and are regression values, not results for the whole country. `python scripts/make_site_data.py --check` recomputes `site/data.json` and compares it. The browser check is `node tools/browser-check/check.mjs <url>` after `npm ci` in that folder.
+
 ## Development
 
 ```
@@ -30,7 +34,9 @@ python -m venv .venv
 .venv/bin/pytest
 ```
 
-CI never downloads NBI files.
+CI never downloads NBI files. The workflow in `.github/workflows/ci.yml` is planned to run when the repo is public.
+
+Checks run locally for the demo change: `ruff check .`, `ruff format --check .`, `mypy --strict src tests scripts benchmarks`, `pytest` with 100 percent line coverage on `src/bridgeplan` and `benchmarks`, `python scripts/make_examples.py --check`, `python scripts/make_measured.py --check`, `python scripts/make_site_data.py --check`, `python benchmarks/bench_plan.py --quick` and the browser check on `site/`.
 
 ## Third-party notices
 
