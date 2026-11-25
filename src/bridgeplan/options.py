@@ -201,6 +201,24 @@ def plan_feasible(
     return all(fits(float(c), float(m)) for c, m in zip(spend, budgets_, strict=True))
 
 
+def check_plan(options: Options, plan: Plan, n_bridges: int) -> None:
+    """Chosen rows must be valid and hold one row per bridge."""
+    if n_bridges < 0:
+        raise ValueError("n_bridges must be 0 or more")
+    rows = plan.chosen
+    if len(rows) == 0:
+        return
+    if rows.min() < 0 or rows.max() >= len(options):
+        raise ValueError("chosen rows must be within the options")
+    bridges = options.bridge[rows]
+    if bridges.min() < 0:
+        raise ValueError("a chosen option names a negative bridge")
+    if bridges.max() >= n_bridges:
+        raise ValueError("a chosen option names a bridge beyond n_bridges")
+    if len(np.unique(bridges)) != len(bridges):
+        raise ValueError("a plan holds two options for one bridge")
+
+
 def check_menu(options: Options, budgets_: Sequence[float] | FloatArray) -> FloatArray:
     """Check inputs."""
     money = np.asarray(budgets_, dtype=np.float64)

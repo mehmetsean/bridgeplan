@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from bridgeplan.bootstrap import DRAWS, LEVEL, SEED, Interval, bootstrap_means
-from bridgeplan.options import Options, Plan
+from bridgeplan.options import Options, Plan, check_plan
 from bridgeplan.types import FloatArray
 
 
@@ -42,8 +42,7 @@ def plan_intervals(
     level: float = LEVEL,
 ) -> PlanIntervals:
     """Intervals for the plan's avoided total and avoided per dollar."""
-    if len(plan.chosen) and options.bridge[plan.chosen].max() >= n_bridges:
-        raise ValueError("a chosen option names a bridge beyond n_bridges")
+    check_plan(options, plan, n_bridges)
     per_bridge = bridge_benefits(options, plan, n_bridges)
     mean = bootstrap_means(
         {"benefit": per_bridge}, np.arange(n_bridges), draws, seed, level

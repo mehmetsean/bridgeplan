@@ -31,7 +31,11 @@ STATUS_NAMES = {
     "kPresolveError": "error",
     "kPostsolveError": "error",
 }
-STATUS = {getattr(highspy.HighsModelStatus, k): v for k, v in STATUS_NAMES.items()}
+STATUS = {
+    getattr(highspy.HighsModelStatus, k): v
+    for k, v in STATUS_NAMES.items()
+    if hasattr(highspy.HighsModelStatus, k)
+}
 
 
 def status_name(status: highspy.HighsModelStatus) -> str:
