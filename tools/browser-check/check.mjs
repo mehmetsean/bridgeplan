@@ -13,6 +13,13 @@ const sizes = [
   { name: "phone", width: 390, height: 844 },
 ];
 
+const answer = await fetch(new URL("data.json", url)).catch(() => null);
+if (!answer || !answer.ok) {
+  console.log("data.json could not be read from the given URL");
+  process.exit(2);
+}
+const data = await answer.json();
+
 const browser = await chromium.launch();
 let problems = 0;
 const fail = (message) => {
@@ -21,20 +28,21 @@ const fail = (message) => {
 };
 
 const grouped = (v) => Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-const data = await (await fetch(new URL("data.json", url))).json();
 const levelWants = (value) => {
   const level = data.plans.by_level[value];
   return [
     ["#level-line", `Yearly budget ${grouped(level.yearly_budget)} USD`],
-    ["#spend-table", grouped(level.methods.milp.spend[0])],
-    ["#solver-table", level.solver.step],
+    ["#spend-table tbody tr:last-child", grouped(level.methods.milp.spend[0])],
+    ["#solver-table", grouped(level.solver.objective)],
+    ["#solver-table", level.solver.gap.toFixed(5)],
   ];
 };
 const originWants = (value) => {
   const entry = data.forecasts.reliability.find((e) => String(e.origin) === value);
   return [
     ["#reliability-chart", `Reliability chart for origin ${value}`],
-    ["#reliability", grouped(entry.bins[0].n)],
+    ["#reliability tbody tr:first-child", entry.bins[0].mean_pred.toFixed(4)],
+    ["#reliability tbody tr:last-child", entry.bins[entry.bins.length - 1].mean_obs.toFixed(4)],
   ];
 };
 

@@ -7,15 +7,16 @@ Usage:
 Inputs are committed files only: src/bridgeplan/measured.json for the forecast
 scores, and a run of the package on examples/ (a 0.25 percent hash sample)
 for the reliability bins, the pooled matrix and the plans. The plan step uses
-fixed EM steps and a solver gap of 2 percent, so every budget level finishes
-with status optimal inside the gap. The file holds aggregates only: no bridge
-ids or names. The numbers are regression values for that sample, not results
-for the whole country.
+fixed EM steps and a solver gap of 2 percent. Every budget level finished
+with status optimal inside the gap on the machine that made the file. The file
+holds aggregates only: no bridge ids or names. The numbers are regression
+values for that sample, not results for the whole country.
 """
 
 import argparse
 import importlib.metadata
 import json
+import math
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import fields, replace
@@ -52,9 +53,10 @@ JSON_NAME = "data.json"
 METRICS = ("accuracy", "within_one", "mae", "brier", "log_loss", "rps")
 MODELS = ("persistence", "empirical", "pooled", "cohort")
 METHODS = (DO_NOTHING, "worst_first", "worst_first_menu", "greedy_ratio", "milp")
+RELAXED = ("status", "gap", "step", "heuristic", "objective", "dual_bound")
 LIMIT_NOTE = (
-    f"the {DEMO_LIMIT:g} s solver limit depends on machine speed, "
-    "so only the objective and the bound are compared"
+    f"the {DEMO_LIMIT:g} s solver limit depends on machine speed, so only the "
+    "objective and the bound are compared and the MILP row is not compared"
 )
 SOURCE = (
     "Numbers come from the examples/ sample, a 0.25 percent hash sample of "
@@ -234,27 +236,38 @@ def compare(expected: Any, actual: Any, path: str = "") -> list[str]:
     return [f"{shown(path)} is {shown(repr(actual))}, expected {shown(repr(expected))}"]
 
 
+def inside(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    near = abs(a["objective"] - b["objective"]) <= DEMO_GAP * abs(a["objective"])
+    low = b["dual_bound"] >= a["objective"] * (1 - TOL)
+    high = b["objective"] <= a["dual_bound"] * (1 + TOL)
+    return bool(near and low and high and math.isfinite(b["dual_bound"]))
+
+
 def relax_solver(expected: Any, actual: Any) -> tuple[list[str], list[str]]:
-    """Accept a status that differs when the objective stays inside the gap."""
+    """Accept time_limit for a recorded optimal when the run stays inside the gap."""
     bad: list[str] = []
-    notes: list[str] = []
+    swaps: list[str] = []
     try:
         old, new = expected["plans"]["by_level"], actual["plans"]["by_level"]
         for level in sorted(set(old) & set(new)):
             a, b = old[level]["solver"], new[level]["solver"]
-            if a["status"] == b["status"]:
+            if (a["status"], b["status"]) != ("optimal", "time_limit"):
                 continue
-            gap = max(a["gap"], b["gap"], DEMO_GAP)
-            near = abs(a["objective"] - b["objective"]) <= gap * abs(a["objective"])
-            bounded = b["dual_bound"] >= a["objective"] * (1 - TOL)
-            if not (near and bounded):
+            if not inside(a, b):
                 bad.append(f"/plans/by_level/{level}/solver is outside the gap")
                 continue
-            new[level]["solver"] = a
-            new[level]["methods"]["milp"] = old[level]["methods"]["milp"]
-            notes.append(f"level {level}: status {b['status']} accepted")
+            _ = [a[k] for k in RELAXED]
+            _ = old[level]["methods"]["milp"], new[level]["methods"]["milp"]
+            swaps.append(level)
     except (KeyError, TypeError):
         return [], []
+    if swaps and len(swaps) == len(old):
+        return ["every budget level ended at the time limit"], []
+    for level in swaps:
+        kept = {k: old[level]["solver"][k] for k in RELAXED}
+        new[level]["solver"].update(kept)
+        new[level]["methods"]["milp"] = old[level]["methods"]["milp"]
+    notes = [f"level {v}: status time_limit accepted" for v in swaps]
     return bad, notes
 
 

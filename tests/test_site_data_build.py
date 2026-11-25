@@ -199,68 +199,149 @@ def written(tmp_path: Path, data: dict[str, Any]) -> list[str]:
     return ["--examples", str(FOLDER), "--out", str(out)]
 
 
-def solver_data(status: str, objective: float, bound: float) -> dict[str, Any]:
-    solver = {"status": status, "gap": 0.01, "step": "s", "objective": objective}
-    solver["dual_bound"] = bound
-    return {
-        "plans": {
-            "by_level": {
-                "1": {"solver": solver, "methods": {"milp": {"avoided": objective}}}
-            }
-        }
+def level_data(
+    status: str, objective: float, bound: float, gap: float = 0.01
+) -> dict[str, Any]:
+    solver = {"status": status, "gap": gap, "step": "s", "heuristic": False}
+    solver.update(objective=objective, dual_bound=bound, options_before=40)
+    return {"solver": solver, "methods": {"milp": {"avoided": objective}}}
+
+
+def solver_data(
+    status: str, objective: float, bound: float, gap: float = 0.01
+) -> dict[str, Any]:
+    levels = {
+        "1": level_data(status, objective, bound, gap),
+        "2": level_data("optimal", 50.0, 50.2),
     }
+    return {"plans": {"by_level": levels}}
+
+
+def run_check(
+    tmp_path: Path, old: dict[str, Any], new: dict[str, Any]
+) -> tuple[int, dict[str, Any]]:
+    script = load()
+    args = written(tmp_path, old)
+    return cast(int, script.main(["--check", *args], lambda f: new)), new
 
 
 def test_a_time_limit_inside_the_gap_is_accepted_with_a_note(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    script = load()
-    args = written(tmp_path, solver_data("optimal", 100.0, 100.5))
-
-    def slower(folder: Path) -> dict[str, Any]:
-        return solver_data("time_limit", 99.5, 101.0)
-
-    assert script.main(["--check", *args], slower) == 0
+    old = solver_data("optimal", 100.0, 100.5)
+    code, _ = run_check(tmp_path, old, solver_data("time_limit", 99.5, 101.0))
+    assert code == 0
     err = capsys.readouterr().err
-    assert "status time_limit accepted" in err
+    assert "level 1: status time_limit accepted" in err
     assert "depends on machine speed" in err
+    assert "the MILP row is not compared" in err
 
 
-def test_a_time_limit_outside_the_gap_fails(
+def test_the_tolerance_is_two_percent_of_the_recorded_objective(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    script = load()
-    args = written(tmp_path, solver_data("optimal", 100.0, 100.5))
-
-    def far(folder: Path) -> dict[str, Any]:
-        return solver_data("time_limit", 90.0, 101.0)
-
-    assert script.main(["--check", *args], far) == 1
+    old = solver_data("optimal", 100.0, 100.5)
+    assert run_check(tmp_path, old, solver_data("time_limit", 98.1, 101.0))[0] == 0
+    assert run_check(tmp_path, old, solver_data("time_limit", 97.9, 101.0))[0] == 1
     assert "/plans/by_level/1/solver is outside the gap" in capsys.readouterr().err
 
-    def low_bound(folder: Path) -> dict[str, Any]:
-        return solver_data("time_limit", 100.0, 50.0)
 
-    assert script.main(["--check", *args], low_bound) == 1
+def test_a_wide_gap_of_the_new_run_does_not_widen_the_tolerance(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = solver_data("optimal", 100.0, 100.5)
+    new = solver_data("time_limit", 61.0, 160.0, gap=0.4)
+    assert run_check(tmp_path, old, new)[0] == 1
     assert "outside the gap" in capsys.readouterr().err
+
+
+def test_a_bound_below_the_recorded_objective_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = solver_data("optimal", 100.0, 100.5)
+    assert run_check(tmp_path, old, solver_data("time_limit", 100.0, 50.0))[0] == 1
+    assert "outside the gap" in capsys.readouterr().err
+
+
+def test_an_objective_above_the_recorded_bound_fails(tmp_path: Path) -> None:
+    old = solver_data("optimal", 100.0, 100.5)
+    assert run_check(tmp_path, old, solver_data("time_limit", 100.6, 101.0))[0] == 1
+
+
+def test_a_bound_that_is_not_finite_fails(tmp_path: Path) -> None:
+    old = solver_data("optimal", 100.0, 100.5)
+    new = solver_data("time_limit", 100.0, float("inf"))
+    assert load().relax_solver(old, new)[0] == [
+        "/plans/by_level/1/solver is outside the gap"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("was", "now"),
+    [
+        ("optimal", "infeasible"),
+        ("optimal", "error"),
+        ("time_limit", "optimal"),
+    ],
+)
+def test_only_optimal_to_time_limit_is_relaxed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], was: str, now: str
+) -> None:
+    old = solver_data(was, 100.0, 100.5)
+    assert run_check(tmp_path, old, solver_data(now, 100.0, 100.5))[0] == 1
+    err = capsys.readouterr().err
+    assert "/plans/by_level/1/solver/status" in err
+    assert "accepted" not in err
+
+
+def test_option_counts_are_still_compared_for_a_relaxed_level(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = solver_data("optimal", 100.0, 100.5)
+    new = solver_data("time_limit", 100.0, 101.0)
+    new["plans"]["by_level"]["1"]["solver"]["options_before"] = 1
+    assert run_check(tmp_path, old, new)[0] == 1
+    assert "/plans/by_level/1/solver/options_before" in capsys.readouterr().err
+
+
+def test_every_level_at_the_time_limit_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = solver_data("optimal", 100.0, 100.5)
+    new = solver_data("time_limit", 100.0, 101.0)
+    new["plans"]["by_level"]["2"] = level_data("time_limit", 50.0, 50.3)
+    assert run_check(tmp_path, old, new)[0] == 1
+    assert "every budget level ended at the time limit" in capsys.readouterr().err
 
 
 def test_other_differences_still_fail_next_to_a_status_change(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    script = load()
-    args = written(tmp_path, solver_data("optimal", 100.0, 100.5))
-
-    def other(folder: Path) -> dict[str, Any]:
-        data = solver_data("time_limit", 100.0, 101.0)
-        data["extra"] = 1
-        return data
-
-    assert script.main(["--check", *args], other) == 1
+    old = solver_data("optimal", 100.0, 100.5)
+    new = solver_data("time_limit", 100.0, 101.0)
+    new["extra"] = 1
+    assert run_check(tmp_path, old, new)[0] == 1
     assert "/extra is new" in capsys.readouterr().err
 
 
-def test_a_malformed_solver_block_falls_back_to_the_plain_compare(
+def test_a_malformed_level_leaves_the_new_data_untouched(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = solver_data("optimal", 100.0, 100.5)
+    new = solver_data("time_limit", 100.0, 101.0)
+    del old["plans"]["by_level"]["2"]["solver"]
+    del new["plans"]["by_level"]["2"]["solver"]
+    new["plans"]["by_level"]["1"]["methods"]["milp"]["avoided"] = 5.0
+    code, after = run_check(tmp_path, old, new)
+    assert code == 1
+    assert after["plans"]["by_level"]["1"]["solver"]["status"] == "time_limit"
+    err = capsys.readouterr().err
+    assert "/plans/by_level/1/solver/status" in err
+    assert "/plans/by_level/1/methods/milp/avoided" in err
+    assert "accepted" not in err
+
+
+def test_a_file_without_plans_falls_back_to_the_plain_compare(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     script = load()

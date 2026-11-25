@@ -51,4 +51,4 @@ disallow_untyped_calls = false
 
 [tool.coverage.report]
 include = ["*/src/bridgeplan/*", "*/benchmarks/*", "*/scripts/make_site_data.py"]
-exclude_lines = ["if __name__ == .__main__.:"]
+exclude_also = ["if __name__ == .__main__.:"]
