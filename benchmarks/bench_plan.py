@@ -379,6 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(line)
         print(f"settings: time limit {a.time_limit:g} s, gap {a.gap:g}, seed {a.seed}")
         last: Case | None = None
+        last_percent = 0.0
         problems: list[str] = []
         for percent in percents(args):
             data = sample_panel(percent, zips, Path(args.examples))
@@ -395,7 +396,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 run = run_level(case, label, level, a, costs, args.repeats)
                 problems += check_run(run)
                 print("\n".join(format_run(run)))
-            last = case
+            if percent >= last_percent:
+                last, last_percent = case, percent
         if last is None:
             print("bench_plan: no sample could run", file=sys.stderr)
             return 1

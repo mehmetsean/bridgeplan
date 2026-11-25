@@ -384,3 +384,23 @@ def test_bad_options_are_usage_errors(capsys: pytest.CaptureFixture[str]) -> Non
         bench.main(["--levels", "0"])
     assert e.value.code == 2
     assert "must be above 0 and finite: '0'" in capsys.readouterr().err
+
+
+def test_the_owner_case_uses_the_largest_sample_in_any_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sizes: list[int] = []
+    real = bench.owner_case
+
+    def spy(case: Any, count: int = 200) -> Any:
+        sizes.append(case.bridges_in_file)
+        return real(case, count)
+
+    monkeypatch.setattr(bench, "owner_case", spy)
+    base = ["--examples", str(EXAMPLES), "--levels", "1", "--repeats", "1"]
+    base += ["--time-limit", "3"]
+    assert bench.main(base + ["--samples", "0.25", "0.1"]) == 0
+    assert bench.main(base + ["--samples", "0.1", "0.25"]) == 0
+    assert sizes[0] == sizes[1]
+    assert bench.main(base + ["--samples", "0.1"]) == 0
+    assert sizes[2] < sizes[0]
