@@ -2,9 +2,20 @@
 
 All notable changes are listed here. The format follows Keep a Changelog.
 
-## Unreleased
+## 0.1.0 - Unreleased
 
 ### Added
+
+- The full run: `bridgeplan reproduce --raw DIR` recomputes the `full` block of src/bridgeplan/measured.json from the 2000 to 2025 files (evaluation on a 10 percent sample, plans on a 5 percent sample at budget levels 0.5, 1 and 2) and compares it with the stored block; `--write` stores it. The block also records the inputs and the time, peak memory and versions of the run (ADR 26). Check: bridgeplan reproduce --raw data/raw
+- `scripts/reproduce_readme.py`: `write` fills the number blocks of the README from measured.json, `--check` fails when the README differs, when a number outside the blocks is not pinned to the code, or when a relative link points to no file. The CI `measured` job runs it. Check: python scripts/reproduce_readme.py --check
+- README for the release, DATA.md with the FHWA statements as published, THIRD_PARTY_NOTICES.md with the build and development tools, SECURITY.md, issue templates and two demo screenshots in docs/screenshots/.
+- Version 0.1.0 in pyproject.toml and `bridgeplan.__version__`.
+
+### Changed
+
+- `bridgeplan reproduce` without `--quick` runs the full run. Before, it printed "not built yet" and exited with code 2. Exit code 2 is now a usage error: `--quick` with `--raw` or `--write`, or `--examples` without `--quick`.
+- The plan leaves out bridges in a state or territory with no FHWA unit cost. Before, the first one stopped the plan with an error.
+- `scripts/make_measured.py build` keeps the `full` block of an existing measured.json.
 
 - Static demo in site/ (forecast scores, reliability chart, pooled matrix and plans for five budget levels), `scripts/make_site_data.py` with `--check` for site/data.json, and a browser check in tools/browser-check run by a `browser` CI job (ADR 25). `PlanMetrics` now carries the poor share per plan year, and `multistep.scored` returns the forecasts and outcomes behind `check_origin`. Check: python scripts/make_site_data.py --check
 

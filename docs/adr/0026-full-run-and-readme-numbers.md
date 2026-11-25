@@ -38,3 +38,4 @@ ADR 18 left two things for the release: the full block of `src/bridgeplan/measur
 - Peak memory comes from `resource.getrusage`, so the full run needs macOS or Linux.
 - Only the budget levels in `PLAN_LEVELS` are planned on the full files. The benchmark script was not run on the full files; docs/benchmark.md covers the examples panel only.
 - A README sentence without a number is not checked by the script.
+- The first full run stopped in the plan step because the files hold bridges in a territory with no FHWA unit cost. `plan_run.portfolio` now leaves those bridges out when it is given the unit costs, and the number of bridges in the plan table is after that step.

@@ -188,6 +188,7 @@ benchmarks/bench_plan.py exists. It runs hash samples of 0.1, 1 and 5 percent of
 - Plan intervals hold the fitted models fixed and treat bridges as independent; the state-cluster row is the only check on state effects.
 - PoF is the chance of poor condition, not of collapse, closure or posting. It is checked 3 to 5 years ahead; the plan uses it 10 years and more ahead.
 - Plan results are expected values under the fitted model, and the MILP is optimal for that same model when its status says so, so its lead over the baselines measures the optimization, not real-world outcomes.
+- Bridges in a state or territory with no FHWA unit cost (every territory except Puerto Rico) are left out of the plan; the forecasts keep them.
 - Unit costs are state averages for replacing poor bridges, and one project can cost far more or less. Rehabilitation at 68 percent is FHWA's estimating ratio, not a measured cost.
 - One action per bridge in 10 years, no preservation work, effects after work are empirical averages, and benefits after the tail years are ignored.
 - The multi-step check leaves out bridges no longer in the file. In its main row it also leaves out bridges with work, and owners tend to work on bridges about to become poor, so the observed poor rate there is biased low; the all-bridges row brackets it.
