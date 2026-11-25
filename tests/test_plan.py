@@ -1,8 +1,10 @@
 import re
+from typing import Any
 
 import numpy as np
 import pytest
 
+from bridgeplan import plan as plan_module
 from bridgeplan.assumptions import Assumptions
 from bridgeplan.options import plan_spend
 from bridgeplan.plan import SolveSettings, solve_lp, solve_milp
@@ -98,6 +100,9 @@ def test_lp_with_a_whole_solution_has_no_fractional_bridge() -> None:
 def test_time_limit_is_never_called_optimal() -> None:
     options = random_options(300, 10, 5)
     money = [options.cost.sum() / 100] * 10
+    exact = solve_milp(options, money, SolveSettings(60.0, 1e-6, 1))
+    bound = solve_lp(options, money).bound
+    assert exact.status == "optimal"
     for _ in range(3):
         got = solve_milp(options, money, SolveSettings(1e-9, 1e-4, 1))
         assert got.status == "time_limit"
@@ -105,7 +110,50 @@ def test_time_limit_is_never_called_optimal() -> None:
         assert got.plan.chosen.tolist() == []
         assert got.objective == 0.0
         assert got.gap == float("inf")
-        assert got.dual_bound >= 0.0
+        assert got.dual_bound == float("inf") or got.dual_bound >= bound - 1e-6
+        assert got.dual_bound >= exact.objective - 1e-6
+
+
+def limit_nodes(monkeypatch: pytest.MonkeyPatch, nodes: int) -> None:
+    make = plan_module.new_solver
+
+    def limited() -> Any:
+        solver = make()
+        solver.setOptionValue("mip_max_nodes", nodes)
+        return solver
+
+    monkeypatch.setattr(plan_module, "new_solver", limited)
+
+
+def test_node_limit_with_a_plan_is_stopped_not_optimal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    options = random_options(60, 10, 3)
+    money = [options.cost.sum() / 400] * 10
+    exact = solve_milp(options, money, SolveSettings(60.0, 0.0, 1))
+    limit_nodes(monkeypatch, 1)
+    got = solve_milp(options, money, SolveSettings(60.0, 0.0, 1))
+    assert got.status == "stopped"
+    assert got.found
+    assert len(got.plan.chosen) > 0
+    assert 0.0 < got.gap < 1.0
+    assert got.nodes == 1
+    assert got.objective <= exact.objective + 1e-6
+    assert got.dual_bound >= exact.objective - 1e-6
+    assert got.dual_bound >= got.objective
+    assert (plan_spend(options, got.plan, 10) <= np.array(money) + 1e-6).all()
+
+
+def test_node_limit_before_any_plan_is_stopped_with_no_plan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    options = random_options(60, 10, 3)
+    money = [options.cost.sum() / 400] * 10
+    limit_nodes(monkeypatch, 0)
+    got = solve_milp(options, money, SolveSettings(60.0, 0.0, 1))
+    assert got.status == "stopped"
+    assert not got.found
+    assert got.plan.chosen.tolist() == []
 
 
 def test_same_seed_gives_the_same_result() -> None:

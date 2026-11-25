@@ -123,10 +123,24 @@ def test_rejects_a_version_that_only_equals_one(text: str, shown: str) -> None:
         read_assumptions(body)
 
 
+def test_recursion_error_becomes_a_clean_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def too_deep(*args: object, **kwargs: object) -> object:
+        raise RecursionError
+
+    monkeypatch.setattr(json, "loads", too_deep)
+    with pytest.raises(
+        ValueError, match=re.escape("assumptions: json is nested too deeply")
+    ):
+        read_assumptions("[]")
+
+
 @pytest.mark.parametrize("opener", ["[", '{"a":'])
 def test_deeply_nested_json_is_a_clean_error(opener: str) -> None:
     with pytest.raises(
-        ValueError, match=re.escape("assumptions: json is nested too deeply")
+        ValueError,
+        match="assumptions: (json is nested too deeply|bad json)",
     ):
         read_assumptions(opener * 100_000)
 

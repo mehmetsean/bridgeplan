@@ -8,8 +8,8 @@ ADR 7 chose a MILP over option columns and three baselines. ADR 20 built the opt
 
 ## Options
 
-- `scipy.optimize.milp`. It wraps HiGHS but adds scipy to the plan path (spec, Design). Rejected.
-- Build the model with the highspy expression API (`addVariable`, `addConstr`). More code per column and no measurement behind it. Rejected.
+- `scipy.optimize.milp`. It adds scipy to the plan path (spec, Design). Rejected.
+- Build the model with the highspy expression API (`addVariable`, `addConstr`). It needs a Python call per column and per row. Rejected.
 - Pass a column-wise sparse matrix with `Highs.passModel`, built from the option arrays. The matrix needs no Python loop over columns. Chosen.
 
 ## Decision
