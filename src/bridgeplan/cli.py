@@ -41,7 +41,8 @@ REPRODUCE_EPILOG = (
     "measured.json (exit 0 same, 1 different or an error). Without --quick the full "
     "run reads the zips for 2000 to 2025 in --raw (default data/raw), recomputes "
     "the full block and compares it with measured.json; --write stores it instead. "
-    "--quick with --raw or --write is a usage error (exit 2)."
+    "--quick with --raw or --write, and --examples without --quick, are usage "
+    "errors (exit 2)."
 )
 PLAN_EPILOG = (
     "exit codes: 0 done, 1 error, 3 the layout gate dropped at least one year. "
@@ -92,7 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     reproduce = sub.add_parser("reproduce", epilog=REPRODUCE_EPILOG)
     reproduce.add_argument("--quick", action="store_true")
-    reproduce.add_argument("--examples", default="examples")
+    reproduce.add_argument("--examples", help="for --quick (default examples)")
     reproduce.add_argument("--raw", help="folder with the zips (default data/raw)")
     reproduce.add_argument("--write", action="store_true")
     return parser
@@ -413,7 +414,9 @@ def run_full(
     return code
 
 
-def run_reproduce(quick: bool, examples: str, raw: str | None, write: bool) -> int:
+def run_reproduce(
+    quick: bool, examples: str | None, raw: str | None, write: bool
+) -> int:
     if quick and (raw is not None or write):
         print(
             "bridgeplan reproduce: --quick reads examples only."
@@ -421,11 +424,19 @@ def run_reproduce(quick: bool, examples: str, raw: str | None, write: bool) -> i
             file=sys.stderr,
         )
         return USAGE_ERROR
+    if not quick and examples is not None:
+        print(
+            "bridgeplan reproduce: --examples is for --quick only."
+            " Leave it out, or add --quick.",
+            file=sys.stderr,
+        )
+        return USAGE_ERROR
     if not quick:
         return run_full(raw or "data/raw", write)
+    folder = Path(examples or "examples")
     try:
         expected = measured.load_packaged()
-        problems = measured.compare_blocks(expected, measured.ci_block(Path(examples)))
+        problems = measured.compare_blocks(expected, measured.ci_block(folder))
     except (measured.MeasuredError, OSError) as e:
         print(f"bridgeplan reproduce: {shown(e, MESSAGE_LIMIT)}", file=sys.stderr)
         return REPRODUCE_FAILED

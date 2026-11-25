@@ -407,25 +407,23 @@ def test_load_full_reads_the_block(here: Path) -> None:
 
 def test_load_errors_are_clean(here: Path) -> None:
     path = here / "m.json"
-    with pytest.raises(measured.MeasuredError, match=r"^m\.json is not readable: "):
+    unreadable = "^" + re.escape("m.json is not readable: ")
+    with pytest.raises(measured.MeasuredError, match=unreadable + "FileNotFound"):
         full_run.load_file(path)
     path.write_text("{not json", encoding="ascii")
-    with pytest.raises(measured.MeasuredError, match=r"^m\.json is not readable: "):
+    with pytest.raises(measured.MeasuredError, match=unreadable + "JSONDecodeError"):
         full_run.load_file(path)
     path.write_bytes(b'{"a": "\xff"}')
-    with pytest.raises(measured.MeasuredError, match=r"^m\.json is not readable: "):
+    with pytest.raises(measured.MeasuredError, match=unreadable + "UnicodeDecodeError"):
         full_run.load_file(path)
     path.write_text("[1]", encoding="ascii")
-    with pytest.raises(
-        measured.MeasuredError, match=r"^m\.json is not a measured\.json file$"
-    ):
+    text = "m.json is not a measured.json file"
+    with pytest.raises(measured.MeasuredError, match="^" + re.escape(text) + "$"):
         full_run.load_file(path)
-    for text in ('{"ci": {}}', '{"full": 3}'):
-        path.write_text(text, encoding="ascii")
-        with pytest.raises(
-            measured.MeasuredError,
-            match=r"^m\.json has no full block\. Run bridgeplan reproduce --write\.$",
-        ):
+    text = "m.json has no full block. Run bridgeplan reproduce --write."
+    for raw in ('{"ci": {}}', '{"full": 3}'):
+        path.write_text(raw, encoding="ascii")
+        with pytest.raises(measured.MeasuredError, match="^" + re.escape(text) + "$"):
             full_run.load_full(path)
 
 

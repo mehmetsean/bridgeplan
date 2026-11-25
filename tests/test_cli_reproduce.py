@@ -96,12 +96,26 @@ def test_quick_with_a_full_run_flag_is_a_usage_error(
     )
 
 
+def test_examples_without_quick_is_a_usage_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def never(raw: str, write: bool) -> int:
+        raise AssertionError("the full run must not start")
+
+    monkeypatch.setattr(cli, "run_full", never)
+    assert cli.main(["reproduce", "--examples", "e"]) == 2
+    assert capsys.readouterr().err == (
+        "bridgeplan reproduce: --examples is for --quick only."
+        " Leave it out, or add --quick.\n"
+    )
+
+
 def test_help_names_the_full_run(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         cli.main(["reproduce", "--help"])
     out = " ".join(capsys.readouterr().out.split())
     assert "--write stores it instead" in out
-    assert "is a usage error (exit 2)" in out
+    assert "are usage errors (exit 2)" in out
     assert "not built yet" not in out
 
 
