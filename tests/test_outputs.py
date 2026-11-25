@@ -13,7 +13,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from bridgeplan import outputs
+from bridgeplan import cli, outputs
 from bridgeplan.assumptions import Assumptions
 from bridgeplan.safe_text import shown
 from bridgeplan.types import BridgeKey
@@ -388,7 +388,7 @@ SUBPROCESS_CODE = """
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from bridgeplan import outputs
+from bridgeplan import cli, outputs
 from outputs_helpers import small_result
 outputs.write_analysis(Path(sys.argv[2]), small_result())
 """
@@ -464,6 +464,17 @@ def test_an_open_bound_and_gap_read_as_open_with_the_right_note() -> None:
             assert note in text
             other = outputs.HEURISTIC if note == outputs.NO_LP else outputs.NO_LP
             assert other not in text
+
+
+def test_a_missing_lp_result_prints_n_a_for_the_bound_and_the_count() -> None:
+    base = hand_result()
+    found = replace(base, milp=replace(base.milp, lp_bound=math.nan, fractional=0))
+    for text in (outputs.analysis_md(found), outputs.analysis_html(found)):
+        assert not re.search(r"\bnan\b", text)
+        assert "n/a" in text
+    assert outputs.lp_bound_text(found.milp) == "n/a"
+    assert outputs.fractional_text(found.milp) == "n/a"
+    assert "LP bound n/a, fractional bridges n/a" in cli.plan_lines(found)[-1]
 
 
 def test_a_finished_run_has_no_heuristic_note() -> None:

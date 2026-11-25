@@ -264,10 +264,25 @@ def plan_lines(result: outputs.AnalysisResult) -> list[str]:
     ]
     m = result.milp
     lines.append(
-        f"solver {m.status}, gap {m.gap:.3g}, LP bound {m.lp_bound:.6g},"
-        f" fractional bridges {m.fractional}, step {m.step}"
+        f"solver {m.status}, gap {m.gap:.3g}, LP bound {outputs.lp_bound_text(m)},"
+        f" fractional bridges {outputs.fractional_text(m)}, step {m.step}"
     )
     return lines
+
+
+def gated_zips(
+    zips: dict[int, Path], sources: dict[int, fetch.Source] | None = None
+) -> tuple[dict[int, Path], nbi.GateResult]:
+    """Hash check and layout gate; the zips that passed."""
+    for y, p in zips.items():
+        fetch.verify_file(y, p, sources)
+    result = nbi.apply_gate([fetch.gate_file(y, p) for y, p in zips.items()])
+    print(result.summary())
+    if not result.kept:
+        raise fetch.FetchError(
+            "no year passed the layout gate. Run bridgeplan fetch again."
+        )
+    return {y: zips[y] for y in result.kept}, result
 
 
 def run_plan(
@@ -285,15 +300,7 @@ def run_plan(
         zips = find_zips(Path(raw))
         target = Path(out)
         outputs.check_folder(target)
-        for y, p in zips.items():
-            fetch.verify_file(y, p, sources)
-        result = nbi.apply_gate([fetch.gate_file(y, p) for y, p in zips.items()])
-        print(result.summary())
-        if not result.kept:
-            raise fetch.FetchError(
-                "no year passed the layout gate. Run bridgeplan fetch again."
-            )
-        zips = {y: zips[y] for y in result.kept}
+        zips, result = gated_zips(zips, sources)
         data = columnar.build_panel(zips, sample)
         costs = plan_inputs.load_unit_costs()
         found = plan_run.run_analysis(data, assumed, level, costs)

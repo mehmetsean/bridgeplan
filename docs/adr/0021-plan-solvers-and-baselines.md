@@ -28,7 +28,7 @@ ADR 7 chose a MILP over option columns and three baselines. ADR 20 built the opt
 
 ## Complexity
 
-Model build is O(N) for N option rows. The LP and MILP costs depend on HiGHS and are not claimed here. Worst-first sorts n bridges per year, O(T n log n) with T years, plus one pass per year. Greedy ratio sorts N rows, O(N log N). The menu choice is one sort of N rows. No benchmark against a simple baseline is part of this record; the size ladder is planned to add one.
+Model build is O(N) for N option rows. The LP and MILP costs depend on HiGHS and are not claimed here. Worst-first sorts n bridges per year, O(T n log n) with T years, plus one pass per year. Greedy ratio sorts N rows, O(N log N). The menu choice is one sort of N rows. No benchmark against a simple baseline is part of this record; benchmarks/bench_plan.py and docs/benchmark.md (ADR 24) hold one for the examples panel.
 
 ## Limits
 

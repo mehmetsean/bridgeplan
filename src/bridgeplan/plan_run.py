@@ -18,6 +18,7 @@ from bridgeplan.options import (
     base_budget,
     budgets,
     build_options,
+    need_plan_fields,
     prune,
 )
 from bridgeplan.outputs import AnalysisResult, MethodRow
@@ -79,6 +80,30 @@ def check_inputs(a: Assumptions, level: float) -> None:
     budgets(1.0, level)
 
 
+def make_menu(
+    model: MarkovModel | CohortModel,
+    table: BridgeTable,
+    effects: ActionEffects,
+    costs: UnitCosts,
+    a: Assumptions,
+    start_year: int,
+) -> tuple[Options, Options]:
+    """All options and the pruned menu."""
+    full = build_options(
+        model, table, effects, costs, start_year, a.tail_years, a.rehab_ratio
+    )
+    return full, prune(full)
+
+
+def yearly_money(table: BridgeTable, costs: UnitCosts, level: float) -> list[float]:
+    area, nhs, state = need_plan_fields(table)
+    base = base_budget(replace_cost(area, costs, state, nhs), table.rating)
+    money = budgets(base, level).tolist()
+    if len(set(money)) != 1:
+        raise ValueError("budgets must be the same in every year")
+    return [float(m) for m in money]
+
+
 def analyse(
     model: MarkovModel | CohortModel,
     table: BridgeTable,
@@ -90,17 +115,9 @@ def analyse(
     start_year: int,
     fixed: tuple[tuple[str, str], ...] = (),
 ) -> AnalysisResult:
-    area, nhs, state = table.deck_area, table.nhs, table.state
-    if area is None or nhs is None or state is None:
-        raise ValueError("table needs deck_area, nhs and state")
-    full = build_options(
-        model, table, effects, costs, start_year, a.tail_years, a.rehab_ratio
-    )
-    menu = prune(full)
-    base = base_budget(replace_cost(area, costs, state, nhs), table.rating)
-    money = budgets(base, level).tolist()
-    if len(set(money)) != 1:
-        raise ValueError("budgets must be the same in every year")
+    area = need_plan_fields(table)[0]
+    full, menu = make_menu(model, table, effects, costs, a, start_year)
+    money = yearly_money(table, costs, level)
     rating = baselines.likely_rating(model, table, start_year, PLAN_YEARS)
     milp = solve_ladder(menu, money, SolveSettings.from_assumptions(a), len(full))
     methods = [

@@ -194,6 +194,14 @@ def num(value: float) -> str:
     return format(value, ".6g")
 
 
+def lp_bound_text(milp: LadderResult) -> str:
+    return "n/a" if math.isnan(milp.lp_bound) else num(milp.lp_bound)
+
+
+def fractional_text(milp: LadderResult) -> str:
+    return "n/a" if math.isnan(milp.lp_bound) else str(milp.fractional)
+
+
 def open_num(value: float) -> str:
     return "open" if math.isinf(value) else num(value)
 
@@ -220,8 +228,8 @@ def sections(result: AnalysisResult) -> list[Section]:
         ["gap", open_num(milp.gap)],
         ["nodes", str(milp.nodes)],
         ["time seconds", f"{num(milp.seconds)} (LP {num(milp.lp_seconds)})"],
-        ["LP bound", num(milp.lp_bound)],
-        ["fractional bridges F", str(milp.fractional)],
+        ["LP bound", lp_bound_text(milp)],
+        ["fractional bridges F", fractional_text(milp)],
         ["options before pruning", str(milp.options_before)],
         ["options after pruning", str(milp.options_after_prune)],
         ["options after fixing", str(milp.options_after_fixing)],
