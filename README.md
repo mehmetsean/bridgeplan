@@ -1,6 +1,6 @@
 # bridgeplan
 
-bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It scores Markov chain forecasts against two simple baselines on later years that the models never saw, then compares a MILP plan with worst-first and greedy rules on the same inputs. Every number below is rebuilt by a script in this repo. It is decision support only: see the [disclaimer](#disclaimer).
+bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It scores Markov chain forecasts against two simple baselines on later years that the models never saw, then compares a MILP plan with worst-first and greedy rules on the same inputs. Every number below is checked against `src/bridgeplan/measured.json` by `scripts/reproduce_readme.py --check`. Only the download path (`bridgeplan reproduce --raw data/raw`) reproduces the full run; the check form of it was not rerun on the full files. It is decision support only: see the [disclaimer](#disclaimer).
 
 ![Demo page: expected poor deck area share per plan year for each plan method, as a chart and a table](docs/screenshots/demo-desktop.png)
 
@@ -11,7 +11,7 @@ bridgeplan forecasts bridge condition ratings from the public FHWA National Brid
 
 ## Why
 
-A deterioration model scored on a random split of bridges shows fit on bridges like the training ones, not forecasts of later years; the spec cites an FHWA forecast document that splits this way. Worst-first, taken here as an assumed practice rule, funds the lowest-rated bridges first and ignores how fast a bridge declines, how much deck area is at stake and what the work costs. bridgeplan puts both parts in one checked pipeline: forecasts measured on forward holdout years, and a budget-limited plan compared with baselines on the same costs and benefits. See [docs/spec.md](docs/spec.md), section Problem.
+A deterioration model scored on a random split of bridges shows fit on bridges like the training ones, not forecasts of later years; the FHWA document [Condition Rating Forecast of Bridge Components, Machine Learning Models](https://infobridge.fhwa.dot.gov/Content/Documents/Models/Condition_Rating_Forecast_of_Bridge_Components_Machine_Learning_Models.pdf) splits this way (quotes in [docs/spec.md](docs/spec.md)). Worst-first, taken here as an assumed practice rule, funds the lowest-rated bridges first and ignores how fast a bridge declines, how much deck area is at stake and what the work costs. bridgeplan puts both parts in one checked pipeline: forecasts measured on forward holdout years, and a budget-limited plan compared with baselines on the same costs and benefits. See [docs/spec.md](docs/spec.md), section Problem.
 
 ## Quickstart
 
@@ -120,7 +120,7 @@ The three method columns give each baseline's value as a share of the MILP plan'
 | 2 | 0.1531 | 0.1072 | 0.1095 | 0.0977 | 0.0977 |
 <!-- /numbers:plans -->
 
-In this run the greedy plan has the same value as the MILP plan at every budget level, so the run does not show the MILP ahead of the greedy rule. The solver gap in the table shows how far a better plan could still be.
+In the pinned run the greedy plan has the same value as the MILP plan at every budget level, so the run does not show the MILP ahead of the greedy rule. `pytest tests/test_measured_full.py --no-cov` fails when greedy and MILP differ in `measured.json`. The solver gap in the table shows how far a better plan could still be. The recorded solver time of a level can be above the time limit: the limit is shared by the solver steps and is not a hard guarantee (see [the size ladder](docs/adr/0024-size-ladder.md)).
 
 Plan values are expected values under the fitted model, and the MILP maximizes that same value, so its lead over the baselines measures the optimization, not real-world outcomes. A status of `time_limit` means the solver stopped at its time limit: the plan is feasible, the gap bounds how far it can be from the optimum, and the plan can differ on another machine.
 
@@ -149,7 +149,7 @@ flowchart LR
 
 ## Demo
 
-`python -m http.server --directory site --bind 127.0.0.1 8000` serves the page at http://127.0.0.1:8000. It shows forecast scores, a reliability chart, the pooled transition matrix and the plans for five budget levels. It shows aggregates only, drawn from `site/data.json`, loads nothing from other hosts and runs no solver. Its numbers come from the `examples/` sample and are regression values, not results for the whole country. The page is not hosted anywhere yet.
+`python -m http.server --directory site --bind 127.0.0.1 8000` serves the page at http://127.0.0.1:8000. It shows forecast scores, a reliability chart, the pooled transition matrix and the plans for five budget levels of the examples sample. It shows aggregates only, drawn from `site/data.json`, loads nothing from other hosts and runs no solver. Its numbers come from the `examples/` sample and are regression values, not results for the whole country. The page is not hosted anywhere yet.
 
 ![Demo page on a phone: the intro and the start of the forecast table](docs/screenshots/demo-phone.png)
 
@@ -190,13 +190,11 @@ Each command checks the zips against their pinned sha256 before it reads them. `
 
 ## Checks
 
-CI is defined in `.github/workflows/ci.yml`. It never downloads NBI files. The repository is private, so no CI run has happened yet: CI starts when the repository is public.
-
-These checks were run locally before the commit that added this list, and all passed:
+CI is defined in `.github/workflows/ci.yml`. It never downloads NBI files. The checks below are the ones CI runs; run them locally with the commands listed.
 
 - `ruff check .` and `ruff format --check .`
 - `mypy --strict src tests scripts benchmarks`
-- `pytest --cov=bridgeplan --cov=benchmarks --cov=scripts --cov-report=term-missing --cov-fail-under=100`: 100 percent line coverage on `src/bridgeplan`, `benchmarks`, `scripts/make_site_data.py` and `scripts/reproduce_readme.py` (the other files in `scripts/` are outside the coverage claim)
+- `pytest --cov=bridgeplan --cov=benchmarks --cov=scripts --cov-report=term-missing --cov-fail-under=100`: the gate covers `src/bridgeplan`, `benchmarks`, `scripts/make_site_data.py` and `scripts/reproduce_readme.py` (the other files in `scripts/` are outside the coverage claim)
 - `python scripts/make_examples.py --check`, `python scripts/make_measured.py --check` and `bridgeplan reproduce --quick`
 - `python scripts/make_site_data.py --check` and the browser check on `site/`
 - `python benchmarks/bench_plan.py --quick`

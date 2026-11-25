@@ -1,3 +1,4 @@
+import copy
 import re
 from typing import Any
 
@@ -63,16 +64,59 @@ def test_the_block_holds_aggregates_only(block: dict[str, Any]) -> None:
             assert text in WORDS, (path, text)
 
 
-def test_the_block_agrees_with_itself(block: dict[str, Any]) -> None:
-    assert full_run.compare_full(block, block) == []
+def test_compare_full_reports_a_changed_value(block: dict[str, Any]) -> None:
+    assert full_run.compare_full(block, copy.deepcopy(block)) == []
+    changed = copy.deepcopy(block)
+    changed["inputs"]["sample"] = block["inputs"]["sample"] + 1
+    assert any("/inputs" in p for p in full_run.compare_full(block, changed))
+    first = next(iter(block["plan"]["levels"]))
+    changed = copy.deepcopy(block)
+    changed["plan"]["levels"][first]["yearly_budget"] *= 2
+    assert any("/plan" in p for p in full_run.compare_full(block, changed))
+    changed = copy.deepcopy(block)
+    changed["plan"]["levels"][first]["methods"]["greedy_ratio"]["avoided"][
+        "estimate"
+    ] *= 2
+    assert any("/plan" in p for p in full_run.compare_full(block, changed))
+    changed = copy.deepcopy(block)
+    del changed["plan"]["levels"][first]
+    assert any(
+        "other budget levels" in p for p in full_run.compare_full(block, changed)
+    )
+    changed = copy.deepcopy(block)
+    changed["panel"]["bridges"] *= 2
+    assert full_run.compare_full(block, changed) != []
+
+
+def test_the_run_record_adds_up(block: dict[str, Any]) -> None:
     seconds = block["run"]["seconds"]
-    parts = sum(seconds[k] for k in ("checks", "panels", "evaluate", "plan"))
-    assert seconds["total"] == pytest.approx(parts, abs=0.3)
-    assert seconds["total"] > 60
+    parts = [seconds[k] for k in ("checks", "panels", "evaluate", "plan")]
+    assert all(p > 0 for p in parts)
+    assert seconds["total"] == pytest.approx(sum(parts), abs=0.3)
+    assert seconds["total"] >= max(parts)
+    solver_time = sum(v["solver"]["seconds"] for v in block["plan"]["levels"].values())
+    assert solver_time <= seconds["plan"] + 0.3
     assert block["run"]["peak_rss_bytes"] > 50_000_000
+
+
+def test_the_panel_counts_are_consistent(block: dict[str, Any]) -> None:
     panel = block["panel"]
-    assert panel["bridges"] > 10_000
-    assert panel["rows"] > panel["bridges"]
+    assert panel["rows"] > panel["bridges"] > 10_000
+    assert block["plan"]["bridges"] <= panel["bridges"]
+    assert block["plan"]["bridges"] > 0.5 * panel["bridges"] * (
+        full_run.PLAN_SAMPLE / full_run.FULL_SAMPLE
+    )
+
+
+def test_greedy_has_the_same_value_as_the_milp_at_every_level(
+    block: dict[str, Any],
+) -> None:
+    for level in block["plan"]["levels"].values():
+        methods = level["methods"]
+        assert methods["greedy_ratio"]["avoided"] == methods["milp"]["avoided"]
+        assert (
+            methods["greedy_ratio"]["share_year10"] == methods["milp"]["share_year10"]
+        )
 
 
 def test_every_window_scores_the_four_models_on_the_same_rows(

@@ -56,9 +56,11 @@ def chunks(path: Path) -> list[str]:
 def test_the_version_is_the_same_everywhere() -> None:
     with (ROOT / "pyproject.toml").open("rb") as f:
         project = tomllib.load(f)["project"]
-    assert project["version"] == bridgeplan.__version__ == "0.1.0"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", bridgeplan.__version__)
+    assert project["version"] == bridgeplan.__version__
     heads = re.findall(r"^## (\S+)(.*)$", read("CHANGELOG.md"), re.M)
     assert heads[0][0] == bridgeplan.__version__
+    assert f"## {bridgeplan.__version__} " in read("CHANGELOG.md")
     assert not project["description"].startswith("Planned")
     assert project["license"] == "LicenseRef-Proprietary"
     assert project["license-files"] == ["LICENSE"]
