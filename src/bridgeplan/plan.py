@@ -1,6 +1,6 @@
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import highspy
 import numpy as np
@@ -88,6 +88,8 @@ class LpBound:
     fractional: int
     basic: bool
     x: FloatArray
+    dual: FloatArray = field(default_factory=lambda: np.zeros(0))
+    optimal: bool = True
 
 
 def build_lp(options: Options, money: FloatArray, whole: bool) -> highspy.HighsLp:
@@ -155,17 +157,22 @@ def solve_milp(
     )
 
 
-def solve_lp(options: Options, budgets: Sequence[float]) -> LpBound:
+def solve_lp(
+    options: Options, budgets: Sequence[float], time_limit: float | None = None
+) -> LpBound:
     """LP bound."""
     money = check_menu(options, budgets)
     if len(options) == 0:
         return LpBound(0.0, 0, True, np.zeros(0))
     solver = new_solver()
     solver.setOptionValue("solver", "simplex")
+    if time_limit is not None:
+        solver.setOptionValue("time_limit", time_limit)
     solver.passModel(build_lp(options, money, False))
     solver.run()
     info = solver.getInfo()
-    x = np.array(solver.getSolution().col_value)
+    solution = solver.getSolution()
+    x = np.array(solution.col_value)
     split = (x > FRACTION_TOL) & (x < 1 - FRACTION_TOL)
     return LpBound(
         bound=float(info.objective_function_value),
@@ -173,4 +180,6 @@ def solve_lp(options: Options, budgets: Sequence[float]) -> LpBound:
         basic=solver.getInfo().basis_validity
         == highspy.BasisValidity.kBasisValidityValid,
         x=x,
+        dual=np.array(solution.col_dual),
+        optimal=solver.getModelStatus() == highspy.HighsModelStatus.kOptimal,
     )

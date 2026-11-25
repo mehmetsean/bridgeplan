@@ -98,7 +98,7 @@ def test_plan_files_are_identical_for_one_seed(
 
     def fixed_time(*args: Any, **kw: Any) -> outputs.AnalysisResult:
         found = real(*args, **kw)
-        return replace(found, milp=replace(found.milp, seconds=1.0))
+        return replace(found, milp=replace(found.milp, seconds=1.0, lp_seconds=0.5))
 
     monkeypatch.setattr(plan_run, "analyse", fixed_time)
     for name in ("a", "b"):
