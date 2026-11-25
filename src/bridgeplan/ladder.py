@@ -1,9 +1,9 @@
-"""Size ladder: reduced-cost fixing, greedy start, fix-and-solve."""
+"""Size ladder."""
 
 import math
-import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from time import perf_counter
 
 import highspy
 import numpy as np
@@ -37,7 +37,7 @@ INT_TOL = 1e-6
 
 @dataclass(frozen=True)
 class LadderResult(SolveResult):
-    """Solve result with the ladder facts."""
+    """Ladder result."""
 
     options_before: int
     options_after_prune: int
@@ -57,8 +57,8 @@ class Stage:
     nodes: int
 
 
-def fixing_keep(options: Options, lp: LpBound, floor: float) -> BoolArray:
-    """Rows that can still beat the floor. Duals are 0 or below for a max LP."""
+def fixing_keep(lp: LpBound, floor: float) -> BoolArray:
+    """Rows kept."""
     cut = floor - BOUND_TOL * (1 + abs(lp.bound))
     keep: BoolArray = lp.bound - np.abs(lp.dual) >= cut
     return keep
@@ -67,7 +67,7 @@ def fixing_keep(options: Options, lp: LpBound, floor: float) -> BoolArray:
 def split_bridges(
     options: Options, lp: LpBound, gap: float
 ) -> tuple[BoolArray, BoolArray]:
-    """Rows of bridges the LP leaves integral (fixed), and rows it picked."""
+    """Whole bridges."""
     x = lp.x
     bridge = options.bridge
     size = int(bridge.max()) + 1
@@ -125,7 +125,7 @@ def fix_and_solve(
     settings: SolveSettings,
     limit: float,
 ) -> tuple[Plan, int]:
-    """Step 4: keep the LP choice for integral bridges, solve the rest."""
+    """Fix and solve."""
     gap = lp.bound - best.objective
     fixed, picked = split_bridges(options, lp, gap)
     forced = np.flatnonzero(fixed & picked)
@@ -175,34 +175,42 @@ def empty_result(before: int) -> LadderResult:
     )
 
 
+def shrink(lp: LpBound, rows: IntArray) -> LpBound:
+    return LpBound(lp.bound, lp.fractional, lp.basic, lp.x[rows], lp.dual[rows], True)
+
+
+def time_left(settings: SolveSettings, clock: float, share: float) -> float:
+    return share * (settings.time_limit - (perf_counter() - clock))
+
+
 def solve_ladder(
     options: Options,
     budgets: Sequence[float],
     settings: SolveSettings,
     options_before: int | None = None,
 ) -> LadderResult:
-    """Solve a pruned menu. The plan rows index the given options."""
+    """Solve menu."""
     money = check_menu(options, budgets)
     before = len(options) if options_before is None else options_before
     if before < len(options):
         raise ValueError("options_before must be at least the number of options")
     if len(options) == 0:
         return empty_result(before)
-    clock = time.perf_counter()
+    clock = perf_counter()
     greedy = greedy_ratio(options, budgets)
     lp = solve_lp(options, budgets, settings.time_limit)
-    lp_seconds = time.perf_counter() - clock
+    lp_seconds = perf_counter() - clock
     keep = (
-        fixing_keep(options, lp, greedy.objective)
+        fixing_keep(lp, greedy.objective)
         if lp.optimal
         else np.ones(len(options), dtype=bool)
     )
     keep[greedy.chosen] = True
     rows = np.flatnonzero(keep)
     kept = pick(options, rows)
-    left = settings.time_limit - (time.perf_counter() - clock)
+    left = time_left(settings, clock, STEP3_SHARE)
     start = np.searchsorted(rows, greedy.chosen)
-    stage = run_milp(kept, money, start, settings, STEP3_SHARE * left)
+    stage = run_milp(kept, money, start, settings, left)
     milp_plan = make_plan(options, rows[stage.rows])
     best = best_of(options, money, greedy, [greedy, milp_plan])
     nodes = stage.nodes
@@ -212,7 +220,7 @@ def solve_ladder(
         step = "incumbent"
         if lp.optimal:
             step = "fix_and_solve"
-            left = STEP4_SHARE * (settings.time_limit - (time.perf_counter() - clock))
+            left = time_left(settings, clock, STEP4_SHARE)
             local, more = fix_and_solve(
                 kept, money, shrink(lp, rows), best, settings, left
             )
@@ -228,7 +236,7 @@ def solve_ladder(
         dual_bound=bound,
         gap=relative_gap(best.objective, bound),
         nodes=nodes,
-        seconds=time.perf_counter() - clock,
+        seconds=perf_counter() - clock,
         options_before=before,
         options_after_prune=len(options),
         options_after_fixing=len(rows),
@@ -238,7 +246,3 @@ def solve_ladder(
         step=step,
         heuristic=not done,
     )
-
-
-def shrink(lp: LpBound, rows: IntArray) -> LpBound:
-    return LpBound(lp.bound, lp.fractional, lp.basic, lp.x[rows], lp.dual[rows], True)

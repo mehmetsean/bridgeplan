@@ -6,6 +6,7 @@ calibration.csv is not written here. It stays with `bridgeplan evaluate`.
 import csv
 import html
 import io
+import math
 import re
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -37,6 +38,11 @@ HEURISTIC = (
     "LP leaves whole were kept as the LP chose, except near ties, and the rest "
     "was solved as a MILP. It is feasible and never below the greedy plan. The "
     "gap is measured against an upper bound, not against a proven optimum."
+)
+NO_LP = (
+    "The solver reached its time limit before the LP finished. The plan is the "
+    "greedy plan or better, it is feasible, and no upper bound is known, so the "
+    "dual bound and the gap are open."
 )
 NOTICE = (
     "All rights reserved. You may view the code and run it to evaluate it. "
@@ -188,6 +194,10 @@ def num(value: float) -> str:
     return format(value, ".6g")
 
 
+def open_num(value: float) -> str:
+    return "open" if math.isinf(value) else num(value)
+
+
 def assumption_text(value: object) -> str:
     if isinstance(value, tuple):
         return ", ".join(num(float(v)) for v in value)
@@ -206,8 +216,8 @@ def sections(result: AnalysisResult) -> list[Section]:
         ["solver status", milp.status],
         ["plan found", "yes" if milp.found else "no"],
         ["objective", num(milp.objective)],
-        ["dual bound", num(milp.dual_bound)],
-        ["gap", num(milp.gap)],
+        ["dual bound", open_num(milp.dual_bound)],
+        ["gap", open_num(milp.gap)],
         ["nodes", str(milp.nodes)],
         ["time seconds", f"{num(milp.seconds)} (LP {num(milp.lp_seconds)})"],
         ["LP bound", num(milp.lp_bound)],
@@ -218,7 +228,8 @@ def sections(result: AnalysisResult) -> list[Section]:
         ["ladder step that finished", milp.step],
         ["heuristic", "yes" if milp.heuristic else "no"],
     ]
-    solver_lines = (HEURISTIC,) if milp.heuristic else ()
+    note = NO_LP if milp.step == "incumbent" else HEURISTIC
+    solver_lines = (note,) if milp.heuristic else ()
     rows = [
         [
             m.method,

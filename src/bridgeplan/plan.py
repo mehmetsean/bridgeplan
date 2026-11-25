@@ -1,6 +1,6 @@
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import highspy
 import numpy as np
@@ -88,8 +88,8 @@ class LpBound:
     fractional: int
     basic: bool
     x: FloatArray
-    dual: FloatArray = field(default_factory=lambda: np.zeros(0))
-    optimal: bool = True
+    dual: FloatArray
+    optimal: bool
 
 
 def build_lp(options: Options, money: FloatArray, whole: bool) -> highspy.HighsLp:
@@ -163,7 +163,7 @@ def solve_lp(
     """LP bound."""
     money = check_menu(options, budgets)
     if len(options) == 0:
-        return LpBound(0.0, 0, True, np.zeros(0))
+        return LpBound(0.0, 0, True, np.zeros(0), np.zeros(0), True)
     solver = new_solver()
     solver.setOptionValue("solver", "simplex")
     if time_limit is not None:

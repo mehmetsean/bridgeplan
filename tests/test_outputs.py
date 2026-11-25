@@ -1,5 +1,6 @@
 import csv
 import io
+import math
 import re
 import subprocess
 import sys
@@ -438,3 +439,35 @@ def test_docs_state_the_determinism_limit_and_the_write_rules() -> None:
     assert "a failed run can leave some new and some old files" in readme
     assert "A rerun replaces the four files and keeps an existing README.txt" in readme
     assert "Check: the full `pytest` suite." in readme
+
+
+def test_an_open_bound_and_gap_read_as_open_with_the_right_note() -> None:
+    base = hand_result()
+    cases = (
+        ("incumbent", outputs.NO_LP),
+        ("fix_and_solve", outputs.HEURISTIC),
+    )
+    for step, note in cases:
+        milp = replace(
+            base.milp,
+            status="time_limit",
+            heuristic=True,
+            step=step,
+            dual_bound=math.inf,
+            gap=math.inf,
+        )
+        found = replace(base, milp=milp)
+        for text in (outputs.analysis_md(found), outputs.analysis_html(found)):
+            assert "inf" not in text.replace("information", "")
+            assert "open" in text
+            assert step in text.replace("\\_", "_")
+            assert note in text
+            other = outputs.HEURISTIC if note == outputs.NO_LP else outputs.NO_LP
+            assert other not in text
+
+
+def test_a_finished_run_has_no_heuristic_note() -> None:
+    text = outputs.analysis_md(hand_result())
+    assert outputs.HEURISTIC not in text
+    assert outputs.NO_LP not in text
+    assert "milp_optimal" in text.replace("\\_", "_")
