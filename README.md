@@ -14,7 +14,7 @@ Decision support only, not engineering, legal, tax, accounting or financial advi
 
 `bridgeplan evaluate data/raw --sample 0.10 --out eval/` builds the panel from the zips (same checks as `build`), scores the four models on three forward-in-time windows with bootstrap intervals, runs the multi-step check and writes `eval/results.json`. It needs the files for 2000 to 2025. Exit codes: 0 done, 1 an error with the next step in the message, 3 the gate dropped at least one year.
 
-`bridgeplan reproduce --quick` recomputes the regression block from the `examples/` sample and compares it with `src/bridgeplan/measured.json` (exit 0 same, 1 different). It needs a repo checkout and takes about two minutes. Those numbers are regression values from a 0.25 percent sample, not results.
+`bridgeplan reproduce --quick` recomputes the regression block from the `examples/` sample and compares it with `src/bridgeplan/measured.json` (exit 0 same, 1 different). It needs a repo checkout and takes about 2 to 5 minutes, depending on the machine and Python version. Those numbers are regression values from a 0.25 percent sample, not results.
 
 These are planned and not built yet. Each one prints a "not built yet" message and exits with code 2.
 
