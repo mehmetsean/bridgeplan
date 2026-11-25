@@ -78,6 +78,14 @@ def test_two_replacements_hand_values() -> None:
     assert got.share_mean == pytest.approx(0.35)
 
 
+def test_yearly_shares_hand_values() -> None:
+    none, both = run([])[0], run([0, 1])[1]
+    assert none.share.tolist() == [0.25, 0.25] + [1.0] * 8
+    assert both.share.tolist() == [0.25, 0.25, 1.0, 1.0, 1.0] + [0.0] * 5
+    assert both.share[-1] == both.share_year10
+    assert none.share.mean() == pytest.approx(none.share_mean)
+
+
 def test_one_overhaul_hand_values() -> None:
     got = run([2])[1]
     assert got.avoided == 600.0
