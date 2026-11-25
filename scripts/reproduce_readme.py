@@ -8,8 +8,9 @@ The blocks between "<!-- numbers:NAME -->" and "<!-- /numbers:NAME -->" are
 made from the full block of src/bridgeplan/measured.json (written by
 `bridgeplan reproduce --write`) and from examples/manifest.json. A number
 outside the blocks is only checked to be one of the pins below, which are read
-from the code, pyproject.toml and the CI workflow. Any run of digits counts as
-a number, also next to a letter, except in the names in NAMES. --check fails
+from the code, pyproject.toml and the CI workflow, or are fixed in LOCAL. Any
+run of digits outside link targets counts as a number, also next to a letter,
+except in the names in NAMES. --check fails
 when a block differs, when a number is not pinned and when a relative link
 points to a file that does not exist. It reads committed files only, so it
 needs no download. write replaces README.md through a temporary file.
