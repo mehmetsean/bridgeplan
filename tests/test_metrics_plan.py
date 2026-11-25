@@ -33,7 +33,7 @@ COSTS = load_unit_costs()
 EXACT = SolveSettings(time_limit=60.0, gap=0.0, seed=1)
 TOL = 1e-6
 
-# Hand worked, two bridges
+# Hand worked
 TABLE = plan_table([5, 7], [100.0, 300.0])
 MODEL = chain(down_matrix(1.0))
 EFFECTS = effects(point(9), point(7))
