@@ -24,3 +24,6 @@ build/
 !examples/**/*.csv
 !src/bridgeplan/data/
 !src/bridgeplan/data/*.csv
+
+# node tools
+node_modules/

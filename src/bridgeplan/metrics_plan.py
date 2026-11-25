@@ -45,6 +45,7 @@ class PlanMetrics:
     treated: int
     share_year10: float
     share_mean: float
+    share: FloatArray
 
 
 def treated_curves(
@@ -87,6 +88,7 @@ def summarize(
         treated=len(np.unique(item.options.bridge[item.plan.chosen])),
         share_year10=float(share[PLAN_YEARS - 1]),
         share_mean=float(share.mean()),
+        share=share[:PLAN_YEARS].copy(),
     )
 
 

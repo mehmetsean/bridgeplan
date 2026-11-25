@@ -71,6 +71,21 @@ def test_work_between_start_and_outcome_flags_items_and_big_rises() -> None:
     assert by == {0: True, 1: True, 2: False, 3: True}
 
 
+def test_scored_returns_forecasts_and_outcomes() -> None:
+    rows = []
+    for b in range(4):
+        rows += [rec(b, 2016, 6), rec(b, 2019, 4 if b < 1 else 6)]
+    rows += [rec(4, 2016, 6)]
+    p = make_panel(rows)
+    got = multistep.scored(p, slide_model(0.1), 2016)
+    assert (got.n_starts, got.n_no_outcome) == (5, 1)
+    assert got.poor.tolist() == [True, False, False, False]
+    assert got.rating.tolist() == [6, 6, 6, 6]
+    assert got.worked.tolist() == [False] * 4
+    assert len(got.p) == 4
+    assert got.p.tolist() == pytest.approx([0.028] * 4)
+
+
 def test_check_matches_hand_computation() -> None:
     rows = []
     for b in range(20):

@@ -48,3 +48,7 @@ files = ["src", "tests", "scripts", "benchmarks"]
 [[tool.mypy.overrides]]
 module = "bridgeplan.plan"
 disallow_untyped_calls = false
+
+[tool.coverage.report]
+include = ["*/src/bridgeplan/*", "*/benchmarks/*", "*/scripts/make_site_data.py"]
+exclude_also = ["if __name__ == .__main__.:"]

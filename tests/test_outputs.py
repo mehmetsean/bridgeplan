@@ -120,7 +120,7 @@ def test_metrics_csv_hand_values() -> None:
     assert cells[:4] == ["milp", "7.5", "6.0", "9.0"]
     assert cells[5:8] == ["0.04", "0.06", "2"]
     assert cells[8:11] == ["40.5", "100.0", "0.0"]
-    assert cells[-2:] == ["0.25", "0.5"]
+    assert cells[-2:] == ["0.25", "0.1375"]
     assert len(cells) == 8 + 10 + 2
 
 

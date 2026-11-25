@@ -143,12 +143,24 @@ def score_row(label: str, p: FloatArray, poor: BoolArray, rating: IntArray) -> M
     )
 
 
-def check_origin(
+@dataclass(frozen=True)
+class Scored:
+    """Forecasts and outcomes of the usable starts."""
+
+    n_starts: int
+    n_no_outcome: int
+    p: FloatArray
+    poor: BoolArray
+    rating: IntArray
+    worked: BoolArray
+
+
+def scored(
     panel: Panel,
     model: MarkovModel | CohortModel,
     origin: int,
     view: StartView | None = None,
-) -> MultiResult:
+) -> Scored:
     first = panel if view is None else view.begin
     start = start_rows(panel, origin, view)
     out, months = outcome_rows(panel, start)
@@ -156,13 +168,27 @@ def check_origin(
     keep = (out >= 0) & (h >= MIN_YEARS) & (h <= MAX_YEARS)
     s, o, h = start[keep], out[keep], h[keep]
     steps = pof(model, bridge_table(first, s), MAX_YEARS)
-    p = steps[np.arange(len(s)), h - 1]
-    poor = panel.rating[o] <= POOR_MAX
-    rating = first.rating[s].astype(np.int64)
-    worked = work_between(panel, s, o, first)
-    no_work = ~worked
+    return Scored(
+        n_starts=len(start),
+        n_no_outcome=len(start) - len(s),
+        p=steps[np.arange(len(s)), h - 1],
+        poor=panel.rating[o] <= POOR_MAX,
+        rating=first.rating[s].astype(np.int64),
+        worked=work_between(panel, s, o, first),
+    )
+
+
+def check_origin(
+    panel: Panel,
+    model: MarkovModel | CohortModel,
+    origin: int,
+    view: StartView | None = None,
+) -> MultiResult:
+    found = scored(panel, model, origin, view)
+    no_work = ~found.worked
+    p, poor, rating = found.p, found.poor, found.rating
     rows = (
         score_row("no_work", p[no_work], poor[no_work], rating[no_work]),
         score_row("all", p, poor, rating),
     )
-    return MultiResult(origin, len(start), len(start) - len(s), rows)
+    return MultiResult(origin, found.n_starts, found.n_no_outcome, rows)
