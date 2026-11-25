@@ -100,7 +100,7 @@ def plan_block(
     if len(data) == 0:
         raise measured.MeasuredError("the plan panel has no inspections")
     start = int(data.file_year.max()) + 1
-    table, keys = plan_run.portfolio(data, start)
+    table, keys = plan_run.portfolio(data, start, costs)
     model, effects = plan_run.fit_models(data, a, control)
     fixed = plan_run.fixed_settings(control)
     by_level = {}

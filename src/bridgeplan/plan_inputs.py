@@ -6,12 +6,20 @@ import numpy as np
 
 from bridgeplan.panel import deck_area
 from bridgeplan.safe_text import shown
-from bridgeplan.types import BridgeTable, FloatArray, IntArray, Panel, TextArray
+from bridgeplan.types import (
+    BoolArray,
+    BridgeTable,
+    FloatArray,
+    IntArray,
+    Panel,
+    TextArray,
+)
 
 __all__ = [
     "SQFT_PER_SQM",
     "UnitCosts",
     "deck_area",
+    "has_cost",
     "latest_table",
     "load_unit_costs",
     "replace_cost",
@@ -79,6 +87,13 @@ def load_unit_costs(path: Path = COSTS_FILE) -> UnitCosts:
     if not names:
         raise ValueError(f"{shown(path.name)}: no data rows")
     return UnitCosts(names, nhs, non_nhs)
+
+
+def has_cost(costs: UnitCosts, state: TextArray) -> BoolArray:
+    """True where the state has a unit cost."""
+    codes = np.unique(state)
+    known = [bytes(c)[:2].decode("latin-1") in costs.names for c in codes]
+    return np.isin(state, codes[np.array(known, dtype=bool)])
 
 
 def unit_cost(costs: UnitCosts, state: TextArray, nhs: IntArray) -> FloatArray:
