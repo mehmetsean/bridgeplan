@@ -104,9 +104,12 @@ def read_assumptions(text: str) -> Assumptions:
         top = json.loads(text, object_pairs_hook=no_duplicates)
     except json.JSONDecodeError as e:
         raise ValueError(f"assumptions: bad json ({e})") from e
+    except RecursionError:
+        raise ValueError("assumptions: json is nested too deeply") from None
     if not isinstance(top, dict) or set(top) != {"version", "assumptions"}:
         raise ValueError("assumptions: top level must have version and assumptions")
-    if top["version"] != VERSION:
+    version = top["version"]
+    if type(version) is not int or version != VERSION:
         raise ValueError(
             f"assumptions: version must be {VERSION}, got {top['version']!r}"
         )

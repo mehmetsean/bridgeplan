@@ -33,4 +33,4 @@ On the page, the Totals row shows 393 for NHS and 410 for non-NHS. Delaware (NHS
 
 ## Not covered
 
-State codes 66 and 78 have no row. `unit_cost` raises an error for them.
+FIPS codes 60, 66, 69 and 78 have no row. `unit_cost` raises an error for them. Check: `python -c "from bridgeplan.plan_inputs import load_unit_costs; print([f for f in ('60', '66', '69', '78') if f in load_unit_costs().names])"` prints `[]`.

@@ -2,7 +2,7 @@
 
 Planned: bridge deterioration forecasts and budget-limited work plans from public FHWA National Bridge Inventory data, to be measured on forward holdout years.
 
-Status: early. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). The NBI reader (field table, record parser and layout gate), `bridgeplan fetch` and `bridgeplan build` exist. The fields, units and measured file sizes are in [docs/nbi_fields.md](docs/nbi_fields.md). The Markov models, the evaluation, the deck area and FHWA state unit costs, `assumptions.json` and the plan options (cost and benefit per bridge, action and year, with pruning and budgets) exist. The solver and the `plan` command do not. Check: `pytest tests/test_options.py tests/test_plan_inputs.py`.
+Status: early. The plan for version 0.1 is in [docs/spec.md](docs/spec.md). The NBI reader (field table, record parser and layout gate), `bridgeplan fetch` and `bridgeplan build` exist. The fields, units and measured file sizes are in [docs/nbi_fields.md](docs/nbi_fields.md). The Markov models, the evaluation, the deck area and FHWA state unit costs, `assumptions.json` and the plan options (cost and benefit per bridge, action and year, with pruning and budgets) exist. The MILP and LP bound solvers and the three baselines (worst-first, worst-first-menu, greedy ratio) exist. The rest of the size ladder, the plan metrics and the `plan` command do not. Check: `pytest tests/test_options.py tests/test_plan_inputs.py tests/test_plan.py tests/test_baselines.py tests/test_plan_properties.py`.
 
 Decision support only, not engineering, legal, tax, accounting or financial advice. Not a bridge inspection, safety assessment or load rating. No guarantee of compliance with any rule or of any result. Not affiliated with or endorsed by FHWA or USDOT.
 
@@ -14,7 +14,7 @@ Decision support only, not engineering, legal, tax, accounting or financial advi
 
 `bridgeplan evaluate data/raw --sample 0.10 --out eval/` builds the panel from the zips (same checks as `build`), scores the four models on three forward-in-time windows with bootstrap intervals, runs the multi-step check and writes `eval/results.json`. It needs the files for 2000 to 2025. Exit codes: 0 done, 1 an error with the next step in the message, 3 the gate dropped at least one year.
 
-`bridgeplan reproduce --quick` recomputes the regression block from the `examples/` sample and compares it with `src/bridgeplan/measured.json` (exit 0 same, 1 different). It needs a repo checkout and takes about two minutes. Those numbers are regression values from a 0.25 percent sample, not results.
+`bridgeplan reproduce --quick` recomputes the regression block from the `examples/` sample and compares it with `src/bridgeplan/measured.json` (exit 0 same, 1 different). It needs a repo checkout and takes about 2 to 5 minutes, depending on the machine and Python version. Those numbers are regression values from a 0.25 percent sample, not results.
 
 These are planned and not built yet. Each one prints a "not built yet" message and exits with code 2.
 

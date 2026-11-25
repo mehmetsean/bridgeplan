@@ -110,6 +110,41 @@ def test_rejects_wrong_version() -> None:
         read_assumptions(text_of(data))
 
 
+@pytest.mark.parametrize(
+    ("text", "shown"), [("true", "True"), ("1.0", "1.0"), ('"1"', "'1'")]
+)
+def test_rejects_a_version_that_only_equals_one(text: str, shown: str) -> None:
+    body = text_of(good()).replace('"version": 1', f'"version": {text}', 1)
+    assert f'"version": {text}' in body
+    with pytest.raises(
+        ValueError,
+        match=re.escape(f"assumptions: version must be 1, got {shown}"),
+    ):
+        read_assumptions(body)
+
+
+def test_recursion_error_becomes_a_clean_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def too_deep(*args: object, **kwargs: object) -> object:
+        raise RecursionError
+
+    monkeypatch.setattr(json, "loads", too_deep)
+    with pytest.raises(
+        ValueError, match=re.escape("assumptions: json is nested too deeply")
+    ):
+        read_assumptions("[]")
+
+
+@pytest.mark.parametrize("opener", ["[", '{"a":'])
+def test_deeply_nested_json_is_a_clean_error(opener: str) -> None:
+    with pytest.raises(
+        ValueError,
+        match="assumptions: (json is nested too deeply|bad json)",
+    ):
+        read_assumptions(opener * 100_000)
+
+
 def test_rejects_wrong_keys() -> None:
     names = [f.name for f in fields(Assumptions)]
     message = f"assumptions: keys must be {names}"

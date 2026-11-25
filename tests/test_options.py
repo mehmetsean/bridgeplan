@@ -290,3 +290,44 @@ def test_budgets_scale_linearly(base: float, level: float, factor: float) -> Non
     assert budgets(base, 2 * level).sum() == pytest.approx(
         2 * budgets(base, level).sum()
     )
+
+
+@pytest.mark.parametrize("ratio", [0.0, -0.1, 1.5, float("nan")])
+def test_build_options_rejects_a_bad_rehab_ratio(ratio: float) -> None:
+    table = plan_table([5], [100.0])
+    with pytest.raises(
+        ValueError,
+        match=re.escape(f"rehab_ratio must be above 0 and at most 1, got {ratio!r}"),
+    ):
+        build_options(
+            chain(down_matrix(0.5)),
+            table,
+            effects(point(9), point(7)),
+            COSTS,
+            2026,
+            0,
+            ratio,
+        )
+
+
+def test_rehab_ratio_one_costs_the_same_as_replacement() -> None:
+    table = plan_table([5], [100.0])
+    opts = build_options(
+        chain(down_matrix(0.5)),
+        table,
+        effects(point(9), point(7)),
+        COSTS,
+        2026,
+        0,
+        1.0,
+    )
+    assert one(opts, 0, REHAB, 1)[0] == one(opts, 0, REPLACE, 1)[0]
+
+
+@pytest.mark.parametrize("level", [0.0, -1.0, float("inf"), float("nan")])
+def test_budgets_rejects_a_bad_level(level: float) -> None:
+    with pytest.raises(
+        ValueError,
+        match=re.escape(f"level must be above 0 and finite, got {level!r}"),
+    ):
+        budgets(30.0, level)

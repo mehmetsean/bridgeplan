@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -7,10 +8,10 @@ import pytest
 
 from bridgeplan import columnar, multistep, panel
 from bridgeplan.evaluate import split_origin
-from bridgeplan.types import Counts, Panel
+from bridgeplan.types import NARROW, Counts, Panel
 from multi_helpers import slide_model
 from nbi_fixtures import bridge_line
-from origin_helpers import make, obs
+from origin_helpers import Obs, make, obs
 from panel_files import write_all
 
 ORIGIN = 2016
@@ -199,3 +200,64 @@ def test_outcome_never_lands_on_an_unusable_row_dated_up_to_the_origin() -> None
     result = multistep.check_origin(latest, slide_model(0.1), ORIGIN, view)
     assert (result.n_starts, result.n_no_outcome) == (1, 0)
     assert (result.rows[1].n, result.rows[1].n_poor) == (1, 1)
+
+
+def reversed_rows(latest: Panel) -> Panel:
+    changes = {name: getattr(latest, name)[::-1] for name in NARROW}
+    return replace(latest, **changes)
+
+
+def test_start_view_needs_the_latest_panel_sorted_by_key() -> None:
+    latest = make(LATEST)
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            "the latest panel must be sorted by bridge and inspection month,"
+            " with no repeated bridge and month. Build it with build_panel."
+        ),
+    ):
+        panel.start_view(reversed_rows(latest), make(EARLY), ORIGIN)
+
+
+def test_start_view_needs_unique_keys_in_the_latest_panel() -> None:
+    twice = make([obs(0, 2010, 8, 2010), obs(0, 2010, 7, 2018)])
+    with pytest.raises(
+        ValueError,
+        match=re.escape("the latest panel must be sorted by bridge and inspection"),
+    ):
+        panel.start_view(twice, make(EARLY), ORIGIN)
+
+
+def test_sorted_check_runs_when_the_early_panel_is_empty() -> None:
+    latest = reversed_rows(make(LATEST))
+    with pytest.raises(
+        ValueError,
+        match=re.escape("the latest panel must be sorted by bridge and inspection"),
+    ):
+        panel.start_view(latest, panel.restrict_dates(latest, 1990), ORIGIN)
+
+
+def test_month_span_reaches_the_largest_value_that_fits() -> None:
+    top = make([obs(0, 5461, 8, 5461, month=3)])
+    assert top.months().tolist() == [65535]
+    assert panel.start_view(top, top, ORIGIN).usable.tolist() == [True]
+
+
+@pytest.mark.parametrize("side", ["latest", "early"])
+@pytest.mark.parametrize(
+    "bad",
+    [obs(0, 5461, 8, 5461, month=4), obs(0, -1, 8, 2000, month=1)],
+    ids=["above", "below"],
+)
+def test_month_outside_sixteen_bits_is_an_error(side: str, bad: Obs) -> None:
+    fine = make([obs(0, 2010, 8, 2010)])
+    odd = make([bad])
+    latest, early = (odd, fine) if side == "latest" else (fine, odd)
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            f"the {side} panel has an inspection month outside 0 to 65535"
+            " (year * 12 + month must fit in 16 bits)."
+        ),
+    ):
+        panel.start_view(latest, early, ORIGIN)

@@ -20,3 +20,4 @@
 - [0018 Bootstrap intervals, the multi-step check and measured.json](0018-bootstrap-multistep-and-measured.md)
 - [0019 Per-origin start side in the evaluation](0019-per-origin-start-side.md)
 - [0020 Plan options, unit costs and assumptions](0020-plan-options-unit-costs-assumptions.md)
+- [0021 Plan solvers and baselines](0021-plan-solvers-and-baselines.md)
