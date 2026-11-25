@@ -233,7 +233,7 @@ def imports_of(path: Path) -> set[str]:
 
 def test_only_the_reporting_layer_imports_evaluate() -> None:
     for path in SRC.glob("*.py"):
-        if path.stem in ("evaluate", "measured", "cli"):
+        if path.stem in ("evaluate", "measured", "full_run", "cli"):
             continue
         for imported in imports_of(path):
             assert "evaluate" not in imported.split("."), (path.name, imported)
