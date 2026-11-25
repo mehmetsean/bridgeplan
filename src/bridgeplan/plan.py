@@ -11,10 +11,35 @@ from bridgeplan.types import FloatArray
 
 MAX_SEED = 2**31 - 1
 FRACTION_TOL = 1e-6
-STATUS = {
-    highspy.HighsModelStatus.kOptimal: "optimal",
-    highspy.HighsModelStatus.kTimeLimit: "time_limit",
+STATUS_NAMES = {
+    "kOptimal": "optimal",
+    "kTimeLimit": "time_limit",
+    "kInfeasible": "infeasible",
+    "kUnbounded": "unbounded",
+    "kUnboundedOrInfeasible": "unbounded_or_infeasible",
+    "kIterationLimit": "iteration_limit",
+    "kInterrupt": "interrupted",
+    "kHighsInterrupt": "interrupted",
+    "kSolutionLimit": "solution_limit",
+    "kMemoryLimit": "memory_limit",
+    "kObjectiveBound": "objective_bound",
+    "kObjectiveTarget": "objective_target",
+    "kModelEmpty": "model_empty",
+    "kModelError": "error",
+    "kLoadError": "error",
+    "kSolveError": "error",
+    "kPresolveError": "error",
+    "kPostsolveError": "error",
 }
+STATUS = {
+    getattr(highspy.HighsModelStatus, k): v
+    for k, v in STATUS_NAMES.items()
+    if hasattr(highspy.HighsModelStatus, k)
+}
+
+
+def status_name(status: highspy.HighsModelStatus) -> str:
+    return STATUS.get(status, "stopped")
 
 
 @dataclass(frozen=True)
@@ -30,7 +55,7 @@ class SolveSettings:
             raise ValueError("time_limit must be above 0 and finite")
         if not 0 <= self.gap < math.inf:
             raise ValueError("gap must be 0 or more and finite")
-        if isinstance(self.seed, bool) or not 0 <= self.seed <= MAX_SEED:
+        if type(self.seed) is not int or not 0 <= self.seed <= MAX_SEED:
             raise ValueError(f"seed must be a whole number from 0 to {MAX_SEED}")
 
     @classmethod
@@ -120,7 +145,7 @@ def solve_milp(
     chosen = np.flatnonzero(x > 0.5) if found else np.array([], dtype=np.int64)
     gap = float(info.mip_gap)
     return SolveResult(
-        status=STATUS.get(solver.getModelStatus(), "stopped"),
+        status=status_name(solver.getModelStatus()),
         found=found,
         plan=make_plan(options, chosen),
         dual_bound=float(info.mip_dual_bound),
