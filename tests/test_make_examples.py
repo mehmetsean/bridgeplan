@@ -199,3 +199,28 @@ def test_subfolder_is_not_in_the_manifest(tmp_path: Path) -> None:
     mod.build(raw, out, 0.0025, sources)
     (out / "sub").mkdir()
     assert mod.check(out, sources) == ["sub is not in the manifest"]
+
+
+def test_main_output_paths_are_escaped(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    mod = load()
+    raw, out, sources = setup(tmp_path)
+    hostile = tmp_path / "x"
+    hostile.mkdir()
+    monkeypatch.chdir(hostile)
+    name = "h\x07‮"
+    (hostile / name).mkdir()
+    assert mod.main(["--check", "--out", name], sources) == 1
+    err = capsys.readouterr().err
+    assert "h\\u0007\\u202e" in err
+    assert "\x07" not in err
+    assert "‮" not in err
+    args = ["build", str(raw), "--out", name, "--sample", "0.0025"]
+    assert mod.main(args, sources) == 0
+    text = capsys.readouterr().out
+    assert "wrote h\\u0007\\u202e" in text
+    assert mod.main(["--check", "--out", name], sources) == 0
+    assert "h\\u0007\\u202e matches" in capsys.readouterr().out

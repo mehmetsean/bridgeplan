@@ -1,3 +1,4 @@
+import argparse
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -9,8 +10,9 @@ from bridgeplan import panel as panel_module
 from bridgeplan.assumptions import Assumptions, load_assumptions
 from bridgeplan.markov import FIXED_500, EmControl
 from bridgeplan.plan_inputs import UnitCosts
+from bridgeplan.safe_text import shown
 from bridgeplan.types import Counts, Panel
-from outputs_helpers import tiny_panel
+from outputs_helpers import hand_result, tiny_panel
 from test_cli import make_zips, pass_gate
 
 NAMES = ["README.txt", "analysis.html", "analysis.md", "metrics.csv", "plan.csv"]
@@ -79,7 +81,7 @@ def test_plan_writes_the_files_and_prints_a_summary(
     text = capsys.readouterr().out
     assert "milp" in text
     assert "fractional bridges" in text
-    assert f"wrote {out}" in text
+    assert f"wrote {shown(out)}" in text
     page = (out / "analysis.md").read_text(encoding="utf-8")
     assert "| plan\\_sample | 0.25 |" in page
     assert "| seed | 5 |" in page
@@ -222,7 +224,9 @@ def test_plan_disk_error_has_a_next_step(
     monkeypatch.setattr(outputs, "write_analysis", broken)
     assert cli.run_plan(str(tmp_path), 0.25, 1, 1.0, str(tmp_path / "p"), pins) == 1
     err = capsys.readouterr().err
-    assert "disk full\\u0007. Run bridgeplan plan again" in err
+    assert (
+        "disk full\\u0007. Some files may have been written. Run bridgeplan plan" in err
+    )
 
 
 def test_a_long_raw_path_in_an_error_is_cut(
@@ -252,3 +256,95 @@ def test_plan_into_a_read_only_folder_is_a_clean_error(
         out.chmod(0o700)
     assert "Run bridgeplan plan again" in capsys.readouterr().err
     assert list(out.iterdir()) == []
+
+
+def test_plan_catches_any_other_failure_with_a_short_message(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    use_tiny_panel(monkeypatch, [])
+    for error in (MemoryError("big\x07"), KeyError("k‮")):
+
+        def broken(*args: object, error: Exception = error) -> None:
+            raise error
+
+        monkeypatch.setattr(plan_run, "run_analysis", broken)
+        out = str(tmp_path / "p")
+        assert cli.run_plan(str(tmp_path), 0.25, 1, 1.0, out, pins) == 1
+        err = capsys.readouterr().err
+        assert f"bridgeplan plan: stopped by {type(error).__name__}: " in err
+        assert "\x07" not in err
+        assert "‮" not in err
+        assert err.endswith(
+            "Some files may have been written. Run bridgeplan plan again.\n"
+        )
+    assert not (tmp_path / "p").exists()
+
+
+def test_a_failed_second_write_says_files_may_be_mixed_and_a_rerun_fixes_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pins = make_zips(tmp_path)
+    pass_gate(monkeypatch)
+    use_tiny_panel(monkeypatch, [])
+    out = tmp_path / "p"
+    out.mkdir()
+    (out / "README.txt").write_text("mine", encoding="utf-8")
+    real = Path.write_text
+
+    def flaky(self: Path, *args: Any, **kw: Any) -> int:
+        if self.name == "plan.csv":
+            raise OSError("disk full")
+        return real(self, *args, **kw)
+
+    with monkeypatch.context() as m:
+        m.setattr(Path, "write_text", flaky)
+        assert cli.run_plan(str(tmp_path), 0.25, 1, 1.0, str(out), pins) == 1
+    err = capsys.readouterr().err
+    assert (
+        "disk full. Some files may have been written. Run bridgeplan plan again:"
+        " it replaces the four files and keeps an existing README.txt." in err
+    )
+    assert (out / "metrics.csv").exists()
+    assert not (out / "plan.csv").exists()
+    (out / "metrics.csv").write_text("old", encoding="utf-8")
+    assert cli.run_plan(str(tmp_path), 0.25, 1, 1.0, str(out), pins) == 0
+    assert sorted(p.name for p in out.iterdir()) == NAMES
+    assert (out / "metrics.csv").read_text(encoding="utf-8") != "old"
+    assert (out / "README.txt").read_text(encoding="utf-8") == "mine"
+
+
+def test_help_says_a_rerun_replaces_four_files_and_writes_are_not_atomic(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["plan", "--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "A rerun replaces the four files and keeps an existing README.txt." in out
+    assert "some may be new and some old, so run plan again" in out
+
+
+def test_an_unknown_command_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Parser:
+        def parse_args(self, argv: object) -> argparse.Namespace:
+            return argparse.Namespace(command="x\x07y")
+
+    monkeypatch.setattr(cli, "build_parser", lambda: Parser())
+    assert cli.main([]) == 2
+    assert capsys.readouterr().err == "bridgeplan: unknown command x\\u0007y\n"
+
+
+def test_a_linked_parent_of_the_output_folder_is_followed(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "link").symlink_to(real)
+    outputs.check_folder(tmp_path / "link" / "plan")
+    outputs.write_analysis(tmp_path / "link" / "plan", hand_result())
+    assert sorted(p.name for p in (real / "plan").iterdir()) == NAMES

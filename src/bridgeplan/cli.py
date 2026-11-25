@@ -26,6 +26,8 @@ BUILD_ERROR = 1
 EVALUATE_ERROR = 1
 PLAN_ERROR = 1
 MAX_PROBLEMS = 20
+MESSAGE_LIMIT = 400
+UNKNOWN_COMMAND = 2
 YEAR_DROPPED = 3
 REPRODUCE_FAILED = 1
 EVALUATE_EPILOG = (
@@ -40,7 +42,10 @@ REPRODUCE_EPILOG = (
 PLAN_EPILOG = (
     "exit codes: 0 done, 1 error, 3 the layout gate dropped at least one year. "
     "Writes metrics.csv, plan.csv, analysis.md, analysis.html and README.txt in "
-    "--out. Needs the files for 2000 to 2025 in --raw."
+    "--out. A rerun replaces the four files and keeps an existing README.txt. "
+    "The files are not written as one step: if a run fails part way, some may "
+    "be new and some old, so run plan again. Needs the files for 2000 to 2025 "
+    "in --raw."
 )
 FETCH_EPILOG = (
     "exit codes: 0 all years downloaded and passed the layout gate, "
@@ -94,7 +99,7 @@ def run_fetch(years_text: str, out: str) -> int:
             print(f"{f.year} {f.sha256} {f.zip_bytes} bytes")
         reports = [fetch.gate_file(f.year, f.path) for f in files]
     except fetch.FetchError as e:
-        print(f"bridgeplan fetch: {e}", file=sys.stderr)
+        print(f"bridgeplan fetch: {shown(e, MESSAGE_LIMIT)}", file=sys.stderr)
         return FETCH_ERROR
     result = nbi.apply_gate(reports)
     print(result.summary())
@@ -141,11 +146,11 @@ def run_build(
         built = columnar.build_panel(zips, sample)
         cache.save_panel(built, target, {y: hashes[y] for y in zips})
     except (fetch.FetchError, cache.CacheError, ValueError) as e:
-        print(f"bridgeplan build: {e}", file=sys.stderr)
+        print(f"bridgeplan build: {shown(e, MESSAGE_LIMIT)}", file=sys.stderr)
         return BUILD_ERROR
     except OSError as e:
         print(
-            f"bridgeplan build: {e}. Run bridgeplan build again.",
+            f"bridgeplan build: {shown(e, MESSAGE_LIMIT)}. Run bridgeplan build again.",
             file=sys.stderr,
         )
         return BUILD_ERROR
@@ -153,7 +158,7 @@ def run_build(
         f"sample {sample}, {len(zips)} years, rows {len(built)},"
         f" bridges {built.n_bridges}"
     )
-    print(f"wrote {target}")
+    print(f"wrote {shown(target)}")
     return YEAR_DROPPED if result.dropped else 0
 
 
@@ -236,17 +241,18 @@ def run_evaluate(
         measured.MeasuredError,
         ValueError,
     ) as e:
-        print(f"bridgeplan evaluate: {e}", file=sys.stderr)
+        print(f"bridgeplan evaluate: {shown(e, MESSAGE_LIMIT)}", file=sys.stderr)
         return EVALUATE_ERROR
     except OSError as e:
         print(
-            f"bridgeplan evaluate: {e}. Run bridgeplan evaluate again.",
+            f"bridgeplan evaluate: {shown(e, MESSAGE_LIMIT)}."
+            " Run bridgeplan evaluate again.",
             file=sys.stderr,
         )
         return EVALUATE_ERROR
     for line in summary_lines(block):
         print(line)
-    print(f"wrote {target / 'results.json'}")
+    print(f"wrote {shown(target / 'results.json')}")
     return YEAR_DROPPED if result.dropped else 0
 
 
@@ -293,17 +299,27 @@ def run_plan(
         found = plan_run.run_analysis(data, assumed, level, costs)
         outputs.write_analysis(target, found)
     except (fetch.FetchError, outputs.OutputError, ValueError) as e:
-        print(f"bridgeplan plan: {e}", file=sys.stderr)
+        print(f"bridgeplan plan: {shown(e, MESSAGE_LIMIT)}", file=sys.stderr)
         return PLAN_ERROR
     except OSError as e:
         print(
-            f"bridgeplan plan: {shown(e)}. Run bridgeplan plan again.",
+            f"bridgeplan plan: {shown(e, MESSAGE_LIMIT)}. Some files may have been"
+            " written. Run bridgeplan plan again: it replaces the four files and"
+            " keeps an existing README.txt.",
+            file=sys.stderr,
+        )
+        return PLAN_ERROR
+    except Exception as e:
+        print(
+            f"bridgeplan plan: stopped by {type(e).__name__}:"
+            f" {shown(e, MESSAGE_LIMIT)}. Some files may have been written."
+            " Run bridgeplan plan again.",
             file=sys.stderr,
         )
         return PLAN_ERROR
     for line in plan_lines(found):
         print(line)
-    print(f"wrote {target}")
+    print(f"wrote {shown(target)}")
     return YEAR_DROPPED if result.dropped else 0
 
 
@@ -318,10 +334,10 @@ def run_reproduce(quick: bool, examples: str) -> int:
         expected = measured.load_packaged()
         problems = measured.compare_blocks(expected, measured.ci_block(Path(examples)))
     except (measured.MeasuredError, OSError) as e:
-        print(f"bridgeplan reproduce: {e}", file=sys.stderr)
+        print(f"bridgeplan reproduce: {shown(e, MESSAGE_LIMIT)}", file=sys.stderr)
         return REPRODUCE_FAILED
     for p in problems[:MAX_PROBLEMS]:
-        print(f"bridgeplan reproduce: {p}", file=sys.stderr)
+        print(f"bridgeplan reproduce: {shown(p, MESSAGE_LIMIT)}", file=sys.stderr)
     if problems:
         print(
             f"bridgeplan reproduce: {len(problems)} values differ from measured.json",
@@ -342,4 +358,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_evaluate(args.raw, args.sample, args.out)
     if args.command == "plan":
         return run_plan(args.raw, args.sample, args.seed, args.budget_level, args.out)
-    return run_reproduce(args.quick, args.examples)
+    if args.command == "reproduce":
+        return run_reproduce(args.quick, args.examples)
+    print(f"bridgeplan: unknown command {shown(args.command)}", file=sys.stderr)
+    return UNKNOWN_COMMAND

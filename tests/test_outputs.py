@@ -1,10 +1,13 @@
 import csv
 import io
 import re
+import subprocess
+import sys
 import tempfile
 from dataclasses import fields, replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -32,6 +35,37 @@ def test_text_cells_with_a_formula_start_get_an_apostrophe(first: str) -> None:
     assert outputs.csv_cell(first + "1+2") == "'" + first + "1+2"
 
 
+@pytest.mark.parametrize("lead", [" ", "\n", "  \n ", "\u00a0", "\x0b", "\x0c"])
+@pytest.mark.parametrize("first", list("=+-@"))
+def test_a_formula_after_leading_white_space_gets_an_apostrophe(
+    lead: str, first: str
+) -> None:
+    text = lead + first + "1+2"
+    assert outputs.csv_cell(text) == "'" + text
+
+
+def test_numpy_numbers_and_bools_are_written_as_numbers() -> None:
+    assert outputs.csv_cell(np.int64(-7)) == "-7"
+    assert outputs.csv_cell(np.uint8(3)) == "3"
+    assert outputs.csv_cell(np.float64(-0.5)) == "-0.5"
+    assert outputs.csv_cell(np.float32(0.25)) == "0.25"
+    assert outputs.csv_cell(np.bool_(True)) == "1"
+    assert outputs.csv_cell(False) == "0"
+    assert outputs.csv_cell(True) == "1"
+    assert outputs.csv_cell(-3) == "-3"
+
+
+@pytest.mark.parametrize("bad", [None, b"x", [1], 1 + 2j])
+def test_other_cell_types_are_refused(bad: object) -> None:
+    with pytest.raises(TypeError, match=re.escape("csv cell must be text or a number")):
+        outputs.csv_cell(bad)
+
+
+def test_text_that_starts_with_an_apostrophe_is_written_as_it_is() -> None:
+    assert outputs.csv_cell("'=1+2") == "'=1+2"
+    assert outputs.csv_cell(" '=1") == " '=1"
+
+
 def test_other_cells_stay_as_they_are() -> None:
     assert outputs.csv_cell("A1") == "A1"
     assert outputs.csv_cell("'x") == "'x"
@@ -46,6 +80,7 @@ def test_no_text_cell_starts_with_a_formula_character(text: str) -> None:
     cell = outputs.csv_cell(text)
     assert cell in (text, "'" + text)
     assert not cell.startswith(tuple(FORMULA))
+    assert not cell.lstrip().startswith(tuple(FORMULA))
 
 
 @given(st.lists(TEXT, min_size=1, max_size=4))
@@ -139,6 +174,38 @@ def test_analysis_lists_the_required_content() -> None:
         assert outputs.md_text(fixed) in note
         assert "optimal" in text
         assert "https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm" in text
+
+
+FULL_DISCLAIMER = (
+    "Decision support only, not engineering, legal, tax, accounting, financial or "
+    "assurance advice. Not a bridge inspection, safety assessment or load rating. "
+    "No guarantee of compliance with any rule or of any result. Condition ratings "
+    "are inspector judgments from visual inspections. Forecasts are statistical, "
+    "are expected to be wrong for many single bridges, and rest on the assumptions "
+    "shown. Do not use for route clearance. "
+    "Not affiliated with or endorsed by FHWA or USDOT."
+)
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_every_copy_of_the_disclaimer_is_the_full_wording() -> None:
+    assert outputs.DISCLAIMER == FULL_DISCLAIMER
+    assert FULL_DISCLAIMER in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert FULL_DISCLAIMER in (ROOT / "docs" / "spec.md").read_text(encoding="utf-8")
+    flat = " ".join((ROOT / "examples" / "README.txt").read_text().split())
+    assert FULL_DISCLAIMER in flat
+
+
+def test_no_file_keeps_the_short_disclaimer() -> None:
+    short = "tax, accounting or financial advice"
+    found = 0
+    for path in [*ROOT.glob("*.md"), *ROOT.glob("docs/**/*.md")]:
+        found += 1
+        assert short not in " ".join(path.read_text(encoding="utf-8").split())
+    for path in [*ROOT.glob("examples/*.txt"), *ROOT.glob("scripts/*.py")]:
+        found += 1
+        assert short not in " ".join(path.read_text(encoding="utf-8").split())
+    assert found > 5
 
 
 def test_notices_have_the_exact_wording() -> None:
@@ -314,3 +381,60 @@ def test_write_never_raises_more_than_a_clean_error_for_any_folder_mode(
             assert mode & 0o300 == 0o300
         finally:
             out.chmod(0o700)
+
+
+SUBPROCESS_CODE = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from bridgeplan import outputs
+from outputs_helpers import small_result
+outputs.write_analysis(Path(sys.argv[2]), small_result())
+"""
+
+
+def test_two_separate_processes_give_the_same_files_but_the_time_line(
+    tmp_path: Path,
+) -> None:
+    here = str(Path(__file__).resolve().parent)
+    for name in ("a", "b"):
+        done = subprocess.run(
+            [sys.executable, "-c", SUBPROCESS_CODE, here, str(tmp_path / name)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+        assert done.returncode == 0, done.stderr
+    first = small_result()
+    assert first.milp.status == "optimal"
+    for name in ("metrics.csv", "plan.csv", "README.txt"):
+        one = (tmp_path / "a" / name).read_bytes()
+        assert one == (tmp_path / "b" / name).read_bytes()
+        assert len(one) > 0
+    for name in ("analysis.md", "analysis.html"):
+        lines_a = (tmp_path / "a" / name).read_text(encoding="utf-8").splitlines()
+        lines_b = (tmp_path / "b" / name).read_text(encoding="utf-8").splitlines()
+        assert len(lines_a) == len(lines_b) > 20
+        changed = [x for x, y in zip(lines_a, lines_b, strict=True) if x != y]
+        assert all("time seconds" in line for line in changed)
+
+
+def test_docs_state_the_determinism_limit_and_the_write_rules() -> None:
+    def flat(*parts: str) -> str:
+        return " ".join((ROOT.joinpath(*parts)).read_text(encoding="utf-8").split())
+
+    adr = flat("docs", "adr", "0023-plan-outputs-and-command.md")
+    assert "Status: Accepted" in adr
+    assert "Same seed, same files, only when the MILP status is optimal" in adr
+    assert "Writes are not atomic" in adr
+    assert "Same seed, same bytes" not in adr
+    spec = flat("docs", "spec.md")
+    assert "only when the MILP status is optimal" in spec
+    assert "A solver time limit makes the objective, gap, nodes and plan" in spec
+    assert "Two runs with the same seed give the same bytes" not in spec
+    readme = flat("README.md")
+    assert "when the solver status is optimal" in readme
+    assert "a failed run can leave some new and some old files" in readme
+    assert "A rerun replaces the four files and keeps an existing README.txt" in readme
+    assert "Check: the full `pytest` suite." in readme

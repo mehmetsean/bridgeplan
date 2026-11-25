@@ -11,6 +11,7 @@ import tracemalloc
 from pathlib import Path
 
 from bridgeplan import columnar, fetch, panel
+from bridgeplan.safe_text import shown
 
 METHODS = {"rows": panel.build_panel, "columns": columnar.build_panel}
 
@@ -22,7 +23,7 @@ def main(argv: list[str], sources: dict[int, fetch.Source] | None = None) -> int
     try:
         return run(Path(argv[1]), argv[2], argv[3], argv[4:], sources)
     except (fetch.FetchError, ValueError, OSError) as e:
-        print(f"panel_memory: {e}", file=sys.stderr)
+        print(f"panel_memory: {shown(e, 400)}", file=sys.stderr)
         return 1
 
 

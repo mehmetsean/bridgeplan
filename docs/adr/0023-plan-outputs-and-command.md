@@ -1,6 +1,6 @@
 # 23. Plan outputs and the plan command
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -26,7 +26,10 @@ ADR 20 to 22 built the plan inputs, the solvers, the baselines, the metrics and 
 - Module `safe_text`. `shown` cuts user text to 80 characters and escapes control, format, separator and unassigned characters. The folder errors of `find_zips`, the output errors of `outputs` and the OS errors in `plan` use it.
 - The output folder must be a normal folder. A symbolic link or a non-regular file at any of the five names is refused, and the check runs before the zips are read, so a refused folder is left as it was.
 - HTML text and attribute values go through `html.escape`; markdown cells escape backslash, backtick, asterisk, underscore, brackets, angle brackets, pipe, ampersand and tilde.
-- Same seed, same bytes: every number is formatted from a float with `repr` or a fixed format. The only value that depends on the run is the solver time in analysis.md and analysis.html.
+- Same seed, same files, only when the MILP status is optimal: every number is formatted from a float with `repr` or a fixed format, and apart from the solver time line in analysis.md and analysis.html the bytes are equal. A solver time limit makes the objective, gap, nodes and plan depend on the machine, so those runs can differ.
+- Writes are not atomic. A failure part way can leave some new and some old files. The message says so and tells the user to run `plan` again. A rerun replaces metrics.csv, plan.csv, analysis.md and analysis.html and keeps an existing README.txt.
+- A symbolic link as the output folder is refused. A symbolic link in a parent path is followed and not refused.
+- CSV text cells are checked after leading white space is skipped. A text cell that starts with an apostrophe is written as it is. Python and numpy integers, bools and floats are written as numbers.
 
 ## Complexity
 

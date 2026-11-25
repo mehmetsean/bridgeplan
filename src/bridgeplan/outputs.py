@@ -43,7 +43,8 @@ DISCLAIMER = (
     "No guarantee of compliance with any rule or of any result. Condition ratings "
     "are inspector judgments from visual inspections. Forecasts are statistical, "
     "are expected to be wrong for many single bridges, and rest on the assumptions "
-    "shown. Do not use for route clearance."
+    "shown. Do not use for route clearance. "
+    "Not affiliated with or endorsed by FHWA or USDOT."
 )
 NOT_OWNER = (
     "Not owner data: the bridges are a national hash sample of the FHWA inventory, "
@@ -86,13 +87,20 @@ class AnalysisResult:
     lp: LpBound
 
 
-def csv_cell(value: str | int | float) -> str:
-    """Text cells that could start a formula get a leading apostrophe."""
-    if isinstance(value, float):
-        return repr(value)
-    if isinstance(value, int):
-        return str(value)
-    return "'" + value if value.startswith(FORMULA_START) else value
+def csv_cell(value: object) -> str:
+    """Numbers stay numbers. Formula-like text gets a leading apostrophe."""
+    if isinstance(value, bool | np.bool_):
+        return str(int(value))
+    if isinstance(value, int | np.integer):
+        return str(int(value))
+    if isinstance(value, float | np.floating):
+        return repr(float(value))
+    if not isinstance(value, str):
+        raise TypeError(
+            f"csv cell must be text or a number, got {type(value).__name__}"
+        )
+    plain = value.startswith(FORMULA_START) or value.lstrip().startswith(FORMULA_START)
+    return "'" + value if plain else value
 
 
 def csv_text(header: list[str], rows: list[list[str | int | float]]) -> str:

@@ -98,6 +98,8 @@ def analyse(
     menu = prune(full)
     base = base_budget(replace_cost(area, costs, state, nhs), table.rating)
     money = budgets(base, level).tolist()
+    if len(set(money)) != 1:
+        raise ValueError("budgets must be the same in every year")
     rating = baselines.likely_rating(model, table, start_year, PLAN_YEARS)
     milp = solve_milp(menu, money, SolveSettings.from_assumptions(a))
     methods = [

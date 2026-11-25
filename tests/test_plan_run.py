@@ -110,3 +110,23 @@ def test_a_table_without_deck_area_is_refused() -> None:
     bare = replace(table, deck_area=None)
     with pytest.raises(ValueError, match=re.escape("table needs deck_area, nhs and")):
         plan_run.analyse(model, bare, keys, fx, COSTS, SMALL, 1.0, 2026)
+
+
+def test_the_yearly_budget_is_the_budget_of_every_year() -> None:
+    result = small_result()
+    base = result.yearly_budget / 1.0
+    assert base > 0
+    again = small_result(level=0.5)
+    assert again.yearly_budget == pytest.approx(base * 0.5)
+    for item in again.rows:
+        assert (item.metrics.spend <= again.yearly_budget * (1 + 1e-9)).all()
+
+
+def test_a_budget_that_changes_by_year_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(plan_run, "budgets", lambda base, level: np.arange(1.0, 11.0))
+    with pytest.raises(
+        ValueError, match=re.escape("budgets must be the same in every")
+    ):
+        small_result()

@@ -16,9 +16,10 @@ for route clearance.
 All rights reserved. You may view the code and run it to evaluate it. Commercial
 use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan
 
-Decision support only, not engineering, legal, tax, accounting or financial advice.
-Not a bridge inspection, safety assessment or load rating. No guarantee of
-compliance with any rule or of any result. Condition ratings are inspector
-judgments from visual inspections. Forecasts are statistical, will be wrong for
-many single bridges, and rest on the assumptions shown. Do not use for route
-clearance.
+Decision support only, not engineering, legal, tax, accounting, financial or
+assurance advice. Not a bridge inspection, safety assessment or load rating.
+No guarantee of compliance with any rule or of any result. Condition ratings
+are inspector judgments from visual inspections. Forecasts are statistical,
+are expected to be wrong for many single bridges, and rest on the assumptions
+shown. Do not use for route clearance. Not affiliated with or endorsed by FHWA
+or USDOT.

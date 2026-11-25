@@ -15,6 +15,7 @@ from typing import NamedTuple
 import numpy as np
 
 from bridgeplan import fetch, nbi
+from bridgeplan.safe_text import shown
 from bridgeplan.types import (
     NARROW,
     STATE_TYPE,
@@ -349,7 +350,7 @@ def deck_area(
 def check_rule(rule: str) -> None:
     if rule not in WORK_RULES:
         raise ValueError(
-            f"work rule must be one of {WORK_RULES}, got {rule!r}."
+            f"work rule must be one of {WORK_RULES}, got {shown(repr(rule))}."
             " Use one of these names, such as 'main'."
         )
 

@@ -4,6 +4,8 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
 
+from bridgeplan.safe_text import shown
+
 ASSUMPTIONS_FILE = Path(__file__).parent / "data" / "assumptions.json"
 VERSION = 1
 
@@ -43,7 +45,7 @@ class Assumptions:
         }
         if not isinstance(self.budget_levels, tuple | list):
             raise ValueError(
-                f"budget_levels must be a list, got {self.budget_levels!r}"
+                f"budget_levels must be a list, got {shown(repr(self.budget_levels))}"
             )
         for name, value in (
             *floats.items(),
@@ -75,27 +77,27 @@ def no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in pairs:
         if key in out:
-            raise ValueError(f"assumptions: duplicate key {key!r}")
+            raise ValueError(f"assumptions: duplicate key {shown(repr(key))}")
         out[key] = value
     return out
 
 
 def as_float(name: str, value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ValueError(f"{name} must be a number, got {value!r}")
+        raise ValueError(f"{name} must be a number, got {shown(repr(value))}")
     try:
         out = float(value)
     except OverflowError:
         raise ValueError(f"{name} must be finite, got a huge number") from None
     if not math.isfinite(out):
-        raise ValueError(f"{name} must be finite, got {value!r}")
+        raise ValueError(f"{name} must be finite, got {shown(repr(value))}")
     return out
 
 
 def number(name: str, value: Any, whole: bool) -> Any:
     if isinstance(value, bool) or not isinstance(value, int if whole else (int, float)):
         kind = "a whole number" if whole else "a number"
-        raise ValueError(f"{name} must be {kind}, got {value!r}")
+        raise ValueError(f"{name} must be {kind}, got {shown(repr(value))}")
     return value if whole else as_float(name, value)
 
 
@@ -111,7 +113,7 @@ def read_assumptions(text: str) -> Assumptions:
     version = top["version"]
     if type(version) is not int or version != VERSION:
         raise ValueError(
-            f"assumptions: version must be {VERSION}, got {top['version']!r}"
+            f"assumptions: version must be {VERSION}, got {shown(repr(top['version']))}"
         )
     body = top["assumptions"]
     names = [f.name for f in fields(Assumptions)]
@@ -132,7 +134,7 @@ def read_assumptions(text: str) -> Assumptions:
 def typed(name: str, value: Any, default: Any) -> Any:
     if isinstance(default, tuple):
         if not isinstance(value, list):
-            raise ValueError(f"{name} must be a list, got {value!r}")
+            raise ValueError(f"{name} must be a list, got {shown(repr(value))}")
         return tuple(number(name, v, False) for v in value)
     return number(name, value, isinstance(default, int))
 
@@ -141,7 +143,7 @@ def load_assumptions(path: Path = ASSUMPTIONS_FILE) -> Assumptions:
     try:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as e:
-        raise ValueError(f"{path.name}: not utf-8 text ({e})") from e
+        raise ValueError(f"{shown(path.name)}: not utf-8 text ({e})") from e
     return read_assumptions(text)
 
 
