@@ -264,8 +264,8 @@ def plan_lines(result: outputs.AnalysisResult) -> list[str]:
     ]
     m = result.milp
     lines.append(
-        f"solver {m.status}, gap {m.gap:.3g}, LP bound {result.lp.bound:.6g},"
-        f" fractional bridges {result.lp.fractional}"
+        f"solver {m.status}, gap {m.gap:.3g}, LP bound {m.lp_bound:.6g},"
+        f" fractional bridges {m.fractional}, step {m.step}"
     )
     return lines
 

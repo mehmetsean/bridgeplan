@@ -8,6 +8,7 @@ from bridgeplan import baselines, panel
 from bridgeplan.assumptions import Assumptions
 from bridgeplan.bootstrap import DRAWS, LEVEL
 from bridgeplan.cohorts import fit_cohorts
+from bridgeplan.ladder import solve_ladder
 from bridgeplan.markov import DEFAULT_EM, EmControl
 from bridgeplan.metrics_plan import DO_NOTHING, MethodPlan, compare_plans
 from bridgeplan.options import (
@@ -20,7 +21,7 @@ from bridgeplan.options import (
     prune,
 )
 from bridgeplan.outputs import AnalysisResult, MethodRow
-from bridgeplan.plan import SolveSettings, solve_lp, solve_milp
+from bridgeplan.plan import SolveSettings
 from bridgeplan.plan_inputs import UnitCosts, latest_table, replace_cost
 from bridgeplan.plan_intervals import plan_intervals
 from bridgeplan.risk import ActionEffects, action_effects
@@ -101,7 +102,7 @@ def analyse(
     if len(set(money)) != 1:
         raise ValueError("budgets must be the same in every year")
     rating = baselines.likely_rating(model, table, start_year, PLAN_YEARS)
-    milp = solve_milp(menu, money, SolveSettings.from_assumptions(a))
+    milp = solve_ladder(menu, money, SolveSettings.from_assumptions(a), len(full))
     methods = [
         MethodPlan(
             "worst_first", full, baselines.worst_first(full, money, rating, area)
@@ -140,7 +141,6 @@ def analyse(
         rows=rows,
         options=menu,
         milp=milp,
-        lp=solve_lp(menu, money),
     )
 
 

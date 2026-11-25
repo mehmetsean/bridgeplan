@@ -65,8 +65,8 @@ def test_the_plan_beats_or_matches_every_baseline_and_stays_in_budget() -> None:
     assert by_name["do_nothing"].avoided == 0.0
     for name in ("worst_first", "worst_first_menu", "greedy_ratio"):
         assert by_name["milp"].avoided >= by_name[name].avoided - 1e-6
-    assert by_name["milp"].avoided <= result.lp.bound + 1e-6
-    assert result.lp.fractional <= 10
+    assert by_name["milp"].avoided <= result.milp.lp_bound + 1e-6
+    assert result.milp.fractional <= 10
     for item in result.rows:
         assert (item.metrics.spend <= result.yearly_budget * (1 + 1e-9)).all()
     assert by_name["milp"].avoided > 0

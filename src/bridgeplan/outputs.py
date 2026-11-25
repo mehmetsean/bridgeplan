@@ -6,6 +6,7 @@ calibration.csv is not written here. It stays with `bridgeplan evaluate`.
 import csv
 import html
 import io
+import math
 import re
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -13,9 +14,9 @@ from pathlib import Path
 import numpy as np
 
 from bridgeplan.assumptions import NOTES, Assumptions
+from bridgeplan.ladder import LadderResult
 from bridgeplan.metrics_plan import PlanMetrics
 from bridgeplan.options import PLAN_YEARS, REPLACE, Options
-from bridgeplan.plan import LpBound, SolveResult
 from bridgeplan.plan_intervals import PlanIntervals
 from bridgeplan.safe_text import shown
 from bridgeplan.types import BridgeKey
@@ -31,6 +32,17 @@ SOURCE_NOTE = (
     "repository). FHWA says the data may be corrected during the year and should "
     "not be used for route clearance. The notice below covers bridgeplan's own "
     "work, not FHWA's data."
+)
+HEURISTIC = (
+    "The solver reached its time limit. The plan is a heuristic: the bridges the "
+    "LP leaves whole were kept as the LP chose, except near ties, and the rest "
+    "was solved as a MILP. It is feasible and never below the greedy plan. The "
+    "gap is measured against an upper bound, not against a proven optimum."
+)
+NO_LP = (
+    "The solver reached its time limit before the LP finished. The plan is the "
+    "greedy plan or better, it is feasible, and no upper bound is known, so the "
+    "dual bound and the gap are open."
 )
 NOTICE = (
     "All rights reserved. You may view the code and run it to evaluate it. "
@@ -83,8 +95,7 @@ class AnalysisResult:
     keys: tuple[BridgeKey, ...]
     rows: tuple[MethodRow, ...]
     options: Options
-    milp: SolveResult
-    lp: LpBound
+    milp: LadderResult
 
 
 def csv_cell(value: object) -> str:
@@ -183,6 +194,10 @@ def num(value: float) -> str:
     return format(value, ".6g")
 
 
+def open_num(value: float) -> str:
+    return "open" if math.isinf(value) else num(value)
+
+
 def assumption_text(value: object) -> str:
     if isinstance(value, tuple):
         return ", ".join(num(float(v)) for v in value)
@@ -190,7 +205,7 @@ def assumption_text(value: object) -> str:
 
 
 def sections(result: AnalysisResult) -> list[Section]:
-    a, milp, lp = result.assumptions, result.milp, result.lp
+    a, milp = result.assumptions, result.milp
     first = result.start_year
     setup = (
         f"Plan years {first} to {first + PLAN_YEARS - 1}, "
@@ -201,13 +216,20 @@ def sections(result: AnalysisResult) -> list[Section]:
         ["solver status", milp.status],
         ["plan found", "yes" if milp.found else "no"],
         ["objective", num(milp.objective)],
-        ["dual bound", num(milp.dual_bound)],
-        ["gap", num(milp.gap)],
+        ["dual bound", open_num(milp.dual_bound)],
+        ["gap", open_num(milp.gap)],
         ["nodes", str(milp.nodes)],
-        ["time seconds", num(milp.seconds)],
-        ["LP bound", num(lp.bound)],
-        ["fractional bridges F", str(lp.fractional)],
+        ["time seconds", f"{num(milp.seconds)} (LP {num(milp.lp_seconds)})"],
+        ["LP bound", num(milp.lp_bound)],
+        ["fractional bridges F", str(milp.fractional)],
+        ["options before pruning", str(milp.options_before)],
+        ["options after pruning", str(milp.options_after_prune)],
+        ["options after fixing", str(milp.options_after_fixing)],
+        ["ladder step that finished", milp.step],
+        ["heuristic", "yes" if milp.heuristic else "no"],
     ]
+    note = NO_LP if milp.step == "incumbent" else HEURISTIC
+    solver_lines = (note,) if milp.heuristic else ()
     rows = [
         [
             m.method,
@@ -243,7 +265,7 @@ def sections(result: AnalysisResult) -> list[Section]:
                 rows,
             ),
         ),
-        Section("Solver", (), (["item", "value"], facts)),
+        Section("Solver", solver_lines, (["item", "value"], facts)),
         Section("Assumptions", (), (["name", "value", "note"], inputs)),
         Section("Files", (CALIBRATION, "plan.csv lists the MILP plan.")),
         Section("Notice", (NOTICE, DISCLAIMER)),

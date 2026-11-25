@@ -6,10 +6,10 @@ import numpy as np
 from bridgeplan import measured, plan_run
 from bridgeplan.assumptions import Assumptions
 from bridgeplan.bootstrap import Interval
+from bridgeplan.ladder import LadderResult
 from bridgeplan.metrics_plan import PlanMetrics
 from bridgeplan.options import REHAB, REPLACE, make_plan
 from bridgeplan.outputs import AnalysisResult, MethodRow
-from bridgeplan.plan import LpBound, SolveResult
 from bridgeplan.plan_inputs import load_unit_costs
 from bridgeplan.plan_intervals import PlanIntervals
 from bridgeplan.risk import ActionEffects
@@ -42,7 +42,9 @@ def small_result(a: Assumptions = SMALL, level: float = 1.0) -> AnalysisResult:
 
 
 def with_seconds(result: AnalysisResult, seconds: float) -> AnalysisResult:
-    return replace(result, milp=replace(result.milp, seconds=seconds))
+    return replace(
+        result, milp=replace(result.milp, seconds=seconds, lp_seconds=seconds / 2)
+    )
 
 
 def hand_result(status: str = "optimal", structure: str = "=cmd") -> AnalysisResult:
@@ -73,8 +75,23 @@ def hand_result(status: str = "optimal", structure: str = "=cmd") -> AnalysisRes
         ),
         rows=(row,),
         options=options,
-        milp=SolveResult(status, True, plan, 7.5, 0.0, 3, 0.25),
-        lp=LpBound(7.5, 1, True, np.zeros(3)),
+        milp=LadderResult(
+            status,
+            True,
+            plan,
+            7.5,
+            0.0,
+            3,
+            0.25,
+            4,
+            3,
+            3,
+            0.05,
+            7.5,
+            1,
+            "milp_optimal",
+            False,
+        ),
     )
 
 
