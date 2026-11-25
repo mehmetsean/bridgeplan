@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12151b" media="(prefers-color-scheme: dark)">
+<title>bridgeplan demo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header>
+<div>
+<h1>bridgeplan demo</h1>
+<p class="lead">Bridge deck condition forecasts and budget-limited work plans from public National Bridge Inventory data. The page shows numbers that were computed ahead of time. It runs no solver and loads no data from you.</p>
+<p class="note" id="source">The numbers come from the examples/ sample of the repository, a 0.25 percent hash sample of National Bridge Inventory records. They are regression values for that sample, not results for the whole country. The page lists no named bridges.</p>
+<nav aria-label="Sections"><a href="#forecasts">Forecasts</a> <a href="#plans">Plans</a></nav>
+</div>
+</header>
+<main id="main">
+<p id="status" role="status">Loading the numbers.</p>
+<noscript><p class="note">This page needs JavaScript to draw the charts and tables from data.json.</p></noscript>
+
+<section id="forecasts" aria-labelledby="forecasts-title">
+<h2 id="forecasts-title">Forecasts</h2>
+<p>Four models forecast the next condition rating of a bridge deck on three forward-in-time test windows: persistence, empirical per-gap counts, a pooled Markov chain and a cohort chain. Each cell is the estimate with its 95 percent bootstrap interval over bridges. For accuracy and within one, higher is better. For the other columns lower is better.</p>
+<h3>Scores per model and window</h3>
+<p class="hint">The table scrolls sideways on a narrow screen.</p>
+<div class="scroll" id="scores-box" tabindex="0" role="region" aria-label="Scores per model and window"><table id="scores"></table></div>
+<h3>Work-flag share</h3>
+<p>The work flag marks a transition where Item 27 or Item 106 shows work. Main scores leave those transitions out.</p>
+<div class="scroll" id="work-box" tabindex="0" role="region" aria-label="Work-flag share per window"><table id="work"></table></div>
+<h3>Reliability of the poor-condition forecast</h3>
+<p>P(poor) is the forecast chance that a deck is rated 4 or lower 3 to 5 years after the start. The chart plots the mean forecast against the observed share in 10 groups of equal size. A point on the diagonal means the forecast matched. Small groups are noisy.</p>
+<div class="field">
+<label for="origin">Forecast origin year</label>
+<select id="origin" autocomplete="off"></select>
+</div>
+<div id="reliability-chart"></div>
+<div class="scroll" id="reliability-box" tabindex="0" role="region" aria-label="Reliability table"><table id="reliability"></table></div>
+<h3>Pooled yearly matrix</h3>
+<p>One-year transition probabilities of the pooled chain used by the plans, fitted on every year of the sample. Each row is the starting rating and sums to 1. A zero is a move the model does not allow.</p>
+<div class="scroll" id="matrix-box" tabindex="0" role="region" aria-label="Pooled yearly matrix"><table id="matrix"></table></div>
+</section>
+
+<section id="plans" aria-labelledby="plans-title">
+<h2 id="plans-title">Plans</h2>
+<p>A 10-year work plan for the bridges of the sample that are still in the last inventory file. The budget level is a multiple of the yearly budget that would replace every poor deck.</p>
+<div class="field">
+<label for="level">Budget level</label>
+<select id="level" autocomplete="off"></select>
+</div>
+<p id="level-line"></p>
+<h3>Expected poor deck area share</h3>
+<div id="share-chart"></div>
+<p class="note" id="expected">These are expected values under the fitted model, not forecasts of real outcomes. The plan methods are compared inside the model only.</p>
+<ul id="legend" class="legend" aria-label="Methods"></ul>
+<div class="scroll" id="share-box" tabindex="0" role="region" aria-label="Expected poor deck area share per year"><table id="share-table"></table></div>
+<h3>Spend per year</h3>
+<div class="scroll" id="spend-box" tabindex="0" role="region" aria-label="Spend per year"><table id="spend-table"></table></div>
+<h3>Poor deck area-years avoided per dollar</h3>
+<p>Square-meter-years of poor deck avoided per dollar spent, with a 95 percent bootstrap interval over bridges. The interval holds the fitted model and the plan fixed.</p>
+<div class="scroll" id="avoided-box" tabindex="0" role="region" aria-label="Area-years avoided per dollar"><table id="avoided-table"></table></div>
+<h3>Solver</h3>
+<p>Status optimal means the solver proved its plan is within the gap tolerance shown in the assumptions table. A plan inside the gap can equal the greedy plan.</p>
+<div class="scroll" id="solver-box" tabindex="0" role="region" aria-label="Solver status"><table id="solver-table"></table></div>
+<h3>Assumptions</h3>
+<div class="scroll" id="assumptions-box" tabindex="0" role="region" aria-label="Assumptions"><table id="assumptions-table"></table></div>
+</section>
+</main>
+<footer>
+<div>
+<p id="disclaimer">Decision support only, not engineering, legal, tax, accounting, financial or assurance advice. Not a bridge inspection, safety assessment or load rating. No guarantee of compliance with any rule or of any result. Condition ratings are inspector judgments from visual inspections. Forecasts are statistical, are expected to be wrong for many single bridges, and rest on the assumptions shown. Do not use for route clearance. Not affiliated with or endorsed by FHWA or USDOT.</p>
+<p id="license">All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan</p>
+</div>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
