@@ -230,7 +230,37 @@ def plans_block(full: dict[str, Any]) -> list[str]:
         "",
     ]
     lines += table(["Budget level", "No work", *names, "MILP"], later)
-    return lines
+    return [*lines, "", nodes_line(plan["levels"])]
+
+
+def nodes_line(levels: dict[str, Any]) -> str:
+    if all(
+        level["solver"]["nodes"] == 0
+        and level["methods"]["milp"] == level["methods"]["greedy_ratio"]
+        for level in levels.values()
+    ):
+        return (
+            "The solver reports 0 branch nodes at every budget level, and every"
+            " stored MILP plan figure equals the greedy ratio figure: the MILP"
+            " plan is the greedy start plan."
+        )
+    found = ", ".join(
+        f"{name}: {level['solver']['nodes']:,}" for name, level in levels.items()
+    )
+    return f"Solver branch nodes by budget level: {found}."
+
+
+def headline_block(full: dict[str, Any]) -> list[str]:
+    origin = str(max(full["settings"]["origins"]))
+    models = window_models(full, origin)
+    loss = {key: f"{models[key]['main']['log_loss']:.4f}" for key, _ in MODELS}
+    return [
+        f"In the {window(origin)} holdout window of the full run, the cohort Markov"
+        f" chain has a log loss of {loss['cohort']}, against"
+        f" {loss['persistence']} for persistence and {loss['empirical']} for the"
+        " per-gap empirical matrices (lower is better; transitions with a work flag"
+        " are left out)."
+    ]
 
 
 def run_block(full: dict[str, Any]) -> list[str]:
@@ -285,6 +315,7 @@ def render(root: Path) -> dict[str, str]:
     try:
         blocks = {
             "run": run_block(full),
+            "headline": headline_block(full),
             "forecasts": forecasts_block(full),
             "multistep": multistep_block(full),
             "plans": plans_block(full),

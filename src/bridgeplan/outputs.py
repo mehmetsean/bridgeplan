@@ -1,6 +1,6 @@
 """Output files of `bridgeplan plan`: csv, markdown, html and README.txt.
 
-calibration.csv is not written here. It stays with `bridgeplan evaluate`.
+calibration.csv is not written. It is planned for `bridgeplan evaluate`.
 """
 
 import csv
@@ -72,7 +72,10 @@ UNITS = (
     "Intervals are 95 percent bootstrap intervals over bridges, conditional on "
     "the fitted model and the plan."
 )
-CALIBRATION = "calibration.csv comes from bridgeplan evaluate, not from this command."
+CALIBRATION = (
+    "calibration.csv is not written by this version. It is planned to come from "
+    "bridgeplan evaluate (report module)."
+)
 
 
 class OutputError(Exception):

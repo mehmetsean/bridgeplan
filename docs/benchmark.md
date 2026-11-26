@@ -124,6 +124,6 @@ owner case, level 0.5: 200 bridges, yearly budget 359575, largest option 1.18142
 
 ## Limits
 
-- Not measured: the 1, 5 and 10 percent samples, the full NBI files, the default 300 second limit, and the full-run targets in the spec (disk, RAM, build and evaluate times).
+- Not measured: the 1, 5 and 10 percent samples, the full NBI files, the default 300 second limit. This script does not measure the full-run targets in the spec (disk, RAM, build and evaluate times); the README run block and docs/adr/0012-columnar-panel-build-and-npz-cache.md hold those measurements.
 - Runs below 5,000 bridges use the median of 3 for the times; objectives, bounds and counts come from the first run.
 - One machine, one seed (1), one set of library versions. A different highspy version can change the status, objective and times of a run that hits the time limit.

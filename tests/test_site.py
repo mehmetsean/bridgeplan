@@ -1,3 +1,4 @@
+import json
 import re
 import unicodedata
 from html.parser import HTMLParser
@@ -207,3 +208,14 @@ def test_files_are_small(name: str) -> None:
 
 def test_data_file_is_small() -> None:
     assert (SITE / "data.json").stat().st_size < 120_000
+
+
+def test_demo_milp_equals_greedy_at_every_level_and_the_readme_says_so() -> None:
+    data = json.loads((SITE / "data.json").read_text(encoding="utf-8"))
+    levels = data["plans"]["by_level"]
+    assert len(levels) == 5
+    for level in levels.values():
+        assert level["methods"]["milp"] == level["methods"]["greedy_ratio"]
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    demo = readme.split("## Demo\n")[1].split("\n## ")[0]
+    assert "the MILP plan has the same values as the greedy ratio plan" in demo

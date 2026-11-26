@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import struct
@@ -26,6 +27,59 @@ MAX_SHOT_BYTES = 300_000
 
 def read(*parts: str) -> str:
     return ROOT.joinpath(*parts).read_text(encoding="utf-8")
+
+
+CONSTRAINTS = "-c constraints.txt"
+
+
+def unpinned_installs(workflow: str) -> list[str]:
+    lines = [x.strip() for x in workflow.splitlines() if "pip install" in x]
+    return [x for x in lines if CONSTRAINTS not in x]
+
+
+def test_every_ci_pip_install_uses_the_constraints_file() -> None:
+    folder = ROOT / ".github" / "workflows"
+    flows = {p.name: p.read_text(encoding="utf-8") for p in folder.glob("*.yml")}
+    assert flows["ci.yml"].count("pip install") == 3
+    for name, text in flows.items():
+        assert unpinned_installs(text) == [], name
+
+
+def test_the_constraints_check_finds_an_install_without_the_file() -> None:
+    broken = (
+        '      - run: python -m pip install -c constraints.txt -e ".[dev]"\n'
+        '      - run: python -m pip install -e ".[dev]"\n'
+    )
+    assert unpinned_installs(broken) == ['- run: python -m pip install -e ".[dev]"']
+
+
+def test_the_constraints_pin_numpy_and_highspy_for_every_python() -> None:
+    assert read("constraints.txt").splitlines() == [
+        'numpy==2.4.6; python_version < "3.12"',
+        'numpy==2.5.5; python_version >= "3.12"',
+        "highspy==1.16.0",
+    ]
+
+
+def test_the_stored_numbers_were_made_with_the_pinned_versions() -> None:
+    run = json.loads(read("src", "bridgeplan", "measured.json"))["full"]["run"]
+    assert (run["numpy"], run["highspy"]) == ("2.5.5", "1.16.0")
+    assert json.loads(read("site", "data.json"))["highspy"] == "1.16.0"
+
+
+def test_the_notices_name_every_pinned_version() -> None:
+    pins = re.findall(r"==([\d.]+)", read("constraints.txt"))
+    assert len(pins) == 3
+    line = next(
+        x for x in read("THIRD_PARTY_NOTICES.md").splitlines() if "constraints" in x
+    )
+    for version in pins:
+        assert version in line
+
+
+def test_every_documented_dev_install_uses_the_constraints_file() -> None:
+    assert unpinned_installs(read("README.md")) == []
+    assert "pip install" in read("README.md")
 
 
 def tracked() -> list[str]:
