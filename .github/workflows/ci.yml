@@ -63,6 +63,7 @@ jobs:
       - run: python scripts/make_measured.py --check
       - run: bridgeplan reproduce --quick
       - run: python benchmarks/bench_plan.py --quick
+      - run: python scripts/reproduce_readme.py --check
 
   browser:
     name: browser

@@ -15,6 +15,7 @@ from bridgeplan.plan_inputs import (
     SQFT_PER_SQM,
     UnitCosts,
     deck_area,
+    has_cost,
     latest_table,
     load_unit_costs,
     replace_cost,
@@ -96,6 +97,15 @@ def test_unit_cost_unknown_state_is_an_error(fips: str) -> None:
         ValueError, match=re.escape(f"no unit cost for state code '{fips}'")
     ):
         unit_cost(load_unit_costs(), states(code), ints(1))
+
+
+def test_has_cost_is_false_only_for_states_without_a_cost() -> None:
+    got = has_cost(load_unit_costs(), states(b"010", b"780", b"720", b"600", b"010"))
+    assert got.tolist() == [True, False, True, False, True]
+
+
+def test_has_cost_empty_input() -> None:
+    assert len(has_cost(load_unit_costs(), states())) == 0
 
 
 def test_unit_cost_empty_input() -> None:

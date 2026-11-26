@@ -290,13 +290,6 @@ def test_build_stops_when_every_year_fails_the_gate(
     assert not out.exists()
 
 
-def test_reproduce_without_quick_is_not_built(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert cli.main(["reproduce"]) == 2
-    assert "not built yet" in capsys.readouterr().err
-
-
 def test_reproduce_quick_passes_when_the_block_matches(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

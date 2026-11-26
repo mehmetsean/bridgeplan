@@ -1,7 +1,8 @@
 """The measured run: scores, intervals and the multi-step check as one dict.
 
 The same function builds the CI block from examples/ (fixed EM steps, small
-kappa grid) and the full run written by `bridgeplan evaluate`.
+kappa grid), the run written by `bridgeplan evaluate` and the evaluation part
+of the full block made by `bridgeplan reproduce`.
 """
 
 import csv

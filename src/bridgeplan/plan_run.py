@@ -23,7 +23,7 @@ from bridgeplan.options import (
 )
 from bridgeplan.outputs import AnalysisResult, MethodRow
 from bridgeplan.plan import SolveSettings
-from bridgeplan.plan_inputs import UnitCosts, latest_table, replace_cost
+from bridgeplan.plan_inputs import UnitCosts, has_cost, latest_table, replace_cost
 from bridgeplan.plan_intervals import plan_intervals
 from bridgeplan.risk import ActionEffects, action_effects
 from bridgeplan.types import BridgeKey, BridgeTable, CohortModel, MarkovModel, Panel
@@ -36,14 +36,19 @@ def take(table: BridgeTable, keep: np.ndarray) -> BridgeTable:
 
 
 def portfolio(
-    data: Panel, start_year: int
+    data: Panel, start_year: int, costs: UnitCosts | None = None
 ) -> tuple[BridgeTable, tuple[BridgeKey, ...]]:
-    """Bridges still in the last file, at their latest inspection."""
+    """Bridges still in the last file, at their latest inspection.
+
+    With costs, bridges in a state with no unit cost are left out.
+    """
     table = latest_table(data, start_year)
     ids = np.unique(data.bridge[data.year < start_year])
     last = np.zeros(data.n_bridges, dtype=np.int64)
     np.maximum.at(last, data.bridge, data.file_year)
     keep = last[ids] == int(data.file_year.max())
+    if costs is not None:
+        keep &= has_cost(costs, need_plan_fields(table)[2])
     keys = data.keys
     return take(table, keep), tuple(keys[i] for i in ids[keep].tolist())
 
@@ -173,7 +178,7 @@ def run_analysis(
     if len(data) == 0:
         raise ValueError("the panel has no inspections")
     start_year = int(data.file_year.max()) + 1
-    table, keys = portfolio(data, start_year)
+    table, keys = portfolio(data, start_year, costs)
     model, effects = fit_models(data, a, control)
     return analyse(
         model,

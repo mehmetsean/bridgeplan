@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bridgeplan"
-version = "0.1.0.dev0"
-description = "Planned: bridge deterioration forecasts and budget-limited work plans from public National Bridge Inventory data."
+version = "0.1.0"
+description = "Bridge deterioration forecasts scored on forward holdout years and budget-limited work plans from public National Bridge Inventory data."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "LicenseRef-Proprietary"
@@ -50,5 +50,10 @@ module = "bridgeplan.plan"
 disallow_untyped_calls = false
 
 [tool.coverage.report]
-include = ["*/src/bridgeplan/*", "*/benchmarks/*", "*/scripts/make_site_data.py"]
+include = [
+    "*/src/bridgeplan/*",
+    "*/benchmarks/*",
+    "*/scripts/make_site_data.py",
+    "*/scripts/reproduce_readme.py",
+]
 exclude_also = ["if __name__ == .__main__.:"]

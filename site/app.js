@@ -37,11 +37,16 @@ function svg(tag, attrs) {
   return node;
 }
 
+function missing(value) {
+  return value === null || value === undefined || !Number.isFinite(Number(value));
+}
+
 function fixed(value, digits) {
-  return Number(value).toFixed(digits);
+  return missing(value) ? "n/a" : Number(value).toFixed(digits);
 }
 
 function grouped(value) {
+  if (missing(value)) return "n/a";
   const text = Math.round(value).toString();
   return text.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
@@ -197,7 +202,7 @@ function reliabilityView(data) {
   const entries = data.forecasts.reliability;
   for (const e of entries) select.append(el("option", String(e.origin), { value: String(e.origin) }));
   const show = () => {
-    const entry = entries.find((e) => String(e.origin) === select.value);
+    const entry = entries.find((e) => String(e.origin) === select.value) || entries[0];
     drawReliability(document.getElementById("reliability-chart"), entry);
     const rows = entry.bins.map((b, i) => [String(i + 1), grouped(b.n), fixed(b.mean_pred, 4), fixed(b.mean_obs, 4)]);
     fill(document.getElementById("reliability"), ["Group", "Starts", "Mean forecast", "Observed share"], rows);
@@ -214,7 +219,7 @@ function planView(data) {
   select.value = "1";
   drawLegend(document.getElementById("legend"), methods);
   const show = () => {
-    const level = p.by_level[select.value];
+    const level = p.by_level[select.value] || p.by_level[p.levels[0]];
     document.getElementById("level-line").textContent =
       `Yearly budget ${grouped(level.yearly_budget)} USD for ${grouped(p.bridges)} bridges, plan years ${p.years[0]} to ${p.years[p.years.length - 1]}.`;
     drawShares(document.getElementById("share-chart"), level, p.years, methods);

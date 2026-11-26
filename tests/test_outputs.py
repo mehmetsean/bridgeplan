@@ -438,7 +438,7 @@ def test_docs_state_the_determinism_limit_and_the_write_rules() -> None:
     assert "when the solver status is optimal" in readme
     assert "a failed run can leave some new and some old files" in readme
     assert "A rerun replaces the four files and keeps an existing README.txt" in readme
-    assert "Check: the full `pytest` suite." in readme
+    assert "The checks below are the ones CI runs" in readme
 
 
 def test_an_open_bound_and_gap_read_as_open_with_the_right_note() -> None:

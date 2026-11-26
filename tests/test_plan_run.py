@@ -6,6 +6,7 @@ import pytest
 
 from bridgeplan import panel, plan_run
 from bridgeplan.markov import FIXED_500
+from bridgeplan.options import need_plan_fields
 from bridgeplan.risk import REHAB_FALLBACK, REPLACE_FALLBACK, action_effects
 from bridgeplan.types import NARROW, Counts, Panel
 from outputs_helpers import COSTS, SMALL, small_parts, small_result, tiny_panel
@@ -42,6 +43,19 @@ def test_portfolio_keeps_bridges_in_the_last_file_at_their_latest_inspection() -
     assert table.rating.tolist() == [5, 7]
     assert table.year.tolist() == [2024, 2025]
     assert len(table) == 2
+
+
+def test_portfolio_leaves_out_bridges_in_a_state_without_a_unit_cost() -> None:
+    only_first = replace(
+        COSTS,
+        names={"01": "Alabama"},
+        nhs={"01": 246},
+        non_nhs={"01": 215},
+    )
+    table, keys = plan_run.portfolio(hand_panel(), 2026, only_first)
+    assert [(k.state, k.structure) for k in keys] == [("01", "A")]
+    assert table.rating.tolist() == [5]
+    assert need_plan_fields(table)[2].tolist() == [b"01"]
 
 
 def test_portfolio_ignores_inspections_from_the_start_year_on() -> None:
