@@ -12,6 +12,7 @@ import bridgeplan
 from bridgeplan import outputs
 from outputs_helpers import hand_result
 from test_bench_plan import bench
+from test_plan_properties import MAX_BRIDGES, MAX_YEARS
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / "docs" / "screenshots"
@@ -80,6 +81,50 @@ def test_the_notices_name_every_pinned_version() -> None:
 def test_every_documented_dev_install_uses_the_constraints_file() -> None:
     assert unpinned_installs(read("README.md")) == []
     assert "pip install" in read("README.md")
+
+
+CHECK_STARTS = (
+    "ruff ",
+    "mypy ",
+    "pytest ",
+    "bridgeplan ",
+    "python scripts/",
+    "python benchmarks/",
+    "node check.mjs",
+)
+
+
+def ci_checks(workflow: str) -> list[str]:
+    lines = [
+        x.strip().removeprefix("- ").removeprefix("run: ")
+        for x in workflow.splitlines()
+    ]
+    found = [x for x in lines if x.startswith(CHECK_STARTS)]
+    return ["node check.mjs" if x.startswith("node ") else x for x in found]
+
+
+def test_the_readme_checks_list_names_every_ci_check() -> None:
+    found = ci_checks(read(".github", "workflows", "ci.yml"))
+    assert len(found) == 11
+    part = read("README.md").split("## Checks\n")[1].split("\n## ")[0]
+    listed = "\n".join(x for x in part.splitlines() if x.startswith("- "))
+    for command in found:
+        assert f"`{command}" in listed, command
+    assert "were run on a local machine" in part
+    assert "planned to start when the repository is public" in part
+
+
+def test_the_spec_names_the_brute_force_size_the_property_test_draws() -> None:
+    want = f"(up to {MAX_BRIDGES} bridges, {MAX_YEARS} years, 2 actions)"
+    assert want in read("docs", "spec.md")
+
+
+def test_no_design_doc_points_to_a_pull_request_by_order() -> None:
+    names = sorted((ROOT / "docs").rglob("*.md"))
+    assert len(names) > 25
+    order = re.compile(r"\bPR \d|\b(this|next|later|evaluation) PR\b|\bthe PR that\b")
+    for path in names:
+        assert order.search(path.read_text(encoding="utf-8")) is None, path.name
 
 
 def tracked() -> list[str]:

@@ -240,9 +240,9 @@ def nodes_line(levels: dict[str, Any]) -> str:
         for level in levels.values()
     ):
         return (
-            "The solver reports 0 branch nodes at every budget level, and every"
-            " stored MILP plan figure equals the greedy ratio figure: the MILP"
-            " plan is the greedy start plan."
+            "The solver reports 0 branch nodes at every budget level, and the MILP"
+            " plan has the same stored figures as the greedy start plan (the greedy"
+            " ratio rule). The two plans are not compared option by option."
         )
     found = ", ".join(
         f"{name}: {level['solver']['nodes']:,}" for name, level in levels.items()
@@ -254,12 +254,15 @@ def headline_block(full: dict[str, Any]) -> list[str]:
     origin = str(max(full["settings"]["origins"]))
     models = window_models(full, origin)
     loss = {key: f"{models[key]['main']['log_loss']:.4f}" for key, _ in MODELS}
+    sample = percent(full["inputs"]["sample"])
+    worked = full["baselines"]["windows"][origin]["counts"]["work_share"]
     return [
-        f"In the {window(origin)} holdout window of the full run, the cohort Markov"
-        f" chain has a log loss of {loss['cohort']}, against"
-        f" {loss['persistence']} for persistence and {loss['empirical']} for the"
-        " per-gap empirical matrices (lower is better; transitions with a work flag"
-        " are left out)."
+        f"In the {window(origin)} holdout window of the full run, on a {sample}"
+        " percent hash sample of bridges, the cohort Markov chain has a log loss of"
+        f" {loss['cohort']}, against {loss['persistence']} for persistence and"
+        f" {loss['empirical']} for the per-gap empirical matrices (lower is better;"
+        f" transitions with a work flag, {100 * worked:.1f} percent of the test"
+        " transitions, are left out)."
     ]
 
 

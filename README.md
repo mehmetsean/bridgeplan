@@ -1,10 +1,10 @@
 # bridgeplan
 
 <!-- numbers:headline -->
-In the 2023 to 2025 holdout window of the full run, the cohort Markov chain has a log loss of 0.4541, against 0.5699 for persistence and 0.4584 for the per-gap empirical matrices (lower is better; transitions with a work flag are left out).
+In the 2023 to 2025 holdout window of the full run, on a 10 percent hash sample of bridges, the cohort Markov chain has a log loss of 0.4541, against 0.5699 for persistence and 0.4584 for the per-gap empirical matrices (lower is better; transitions with a work flag, 1.5 percent of the test transitions, are left out).
 <!-- /numbers:headline -->
 
-bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It compares a MILP plan with worst-first and greedy rules on the same inputs; in the full run the MILP does not come out ahead of the greedy rule (section [Plans](#plans)). Check the numbers with `python scripts/reproduce_readme.py --check` (no download, see [Checks](#checks)). It is decision support only: see the [disclaimer](#disclaimer).
+bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It compares a MILP plan with worst-first and greedy rules on the same inputs; in the full run the MILP does not come out ahead of the greedy rule (section [Plans](#plans)). Check that the README matches the stored results with `python scripts/reproduce_readme.py --check` (no download, see [Checks](#checks)). It is decision support only: see the [disclaimer](#disclaimer).
 
 ![Demo page: expected poor deck area share per plan year for each plan method, as a chart and a table](docs/screenshots/demo-desktop.png)
 
@@ -123,7 +123,7 @@ The three method columns give each baseline's value as a share of the MILP plan'
 | 1 | 0.1531 | 0.1210 | 0.1195 | 0.1145 | 0.1145 |
 | 2 | 0.1531 | 0.1072 | 0.1095 | 0.0977 | 0.0977 |
 
-The solver reports 0 branch nodes at every budget level, and every stored MILP plan figure equals the greedy ratio figure: the MILP plan is the greedy start plan.
+The solver reports 0 branch nodes at every budget level, and the MILP plan has the same stored figures as the greedy start plan (the greedy ratio rule). The two plans are not compared option by option.
 <!-- /numbers:plans -->
 
 In the pinned run the greedy plan has the same value as the MILP plan at every budget level, so the run does not show the MILP ahead of the greedy rule. `pytest tests/test_measured_full.py --no-cov` fails when greedy and MILP differ in `measured.json`. The solver gap in the table shows how far a better plan could still be. The recorded solver time of a level can be above the time limit: the limit is shared by the solver steps, building each model is outside it, and it is not a hard guarantee (see [the size ladder](docs/adr/0024-size-ladder.md)).
@@ -157,7 +157,7 @@ flowchart LR
 
 `python -m http.server --directory site --bind 127.0.0.1 8000` serves the page at http://127.0.0.1:8000. It shows forecast scores, a reliability chart, the pooled transition matrix and the plans for five budget levels of the examples sample. It shows aggregates only, drawn from `site/data.json`, loads nothing from other hosts and runs no solver. Its numbers come from the `examples/` sample and are regression values, not results for the whole country. The page is not hosted anywhere yet.
 
-In the committed demo data the MILP plan has the same values as the greedy ratio plan at every budget level, so the demo does not show the MILP ahead of the greedy rule. The demo solver may stop inside a wider gap than the one in the full run; the page shows that gap. Check: `pytest tests/test_site.py --no-cov`
+In the committed demo data the MILP plan has the same values as the greedy ratio plan at every budget level, so the demo does not show the MILP ahead of the greedy rule. The demo solver is set to a wider target gap than the full run; the page shows the gap of each level. Check: `pytest tests/test_site.py --no-cov`
 
 ![Demo page on a phone: the intro and the start of the forecast table](docs/screenshots/demo-phone.png)
 
@@ -198,17 +198,22 @@ Each command checks the zips against their pinned sha256 before it reads them. `
 
 ## Checks
 
-CI is defined in `.github/workflows/ci.yml`. It never downloads NBI files. The checks below are the ones CI runs. All of them, the browser check on `site/` included, were run on a local machine for this version. Runs of this workflow on GitHub's hosted machines are planned to start when the repository is public. Install with `python -m pip install -c constraints.txt -e ".[dev]"` first.
+CI is defined in `.github/workflows/ci.yml`. It never downloads NBI files. Runs of this workflow on GitHub's hosted machines are planned to start when the repository is public.
 
-`scripts/reproduce_readme.py --check` rebuilds the number blocks of this README from files in this repo, mainly `src/bridgeplan/measured.json`, and fails when one differs. A number outside those blocks is only checked to be one of a short list of values taken from the code, pyproject.toml, the CI settings and a few fixed entries in the script. The full run numbers come from one run of `bridgeplan reproduce --raw data/raw --write` on the downloaded files. The same command without `--write`, which compares a new run with the stored numbers, was not run on the full files.
+The checks below are the ones CI runs. For this version they were run on a local machine with one Python version. To run them yourself, install with `python -m pip install -c constraints.txt -e ".[dev]"` first.
 
 - `ruff check .` and `ruff format --check .`
 - `mypy --strict src tests scripts benchmarks`
 - `pytest --cov=bridgeplan --cov=benchmarks --cov=scripts --cov-report=term-missing --cov-fail-under=100`: the gate covers `src/bridgeplan`, `benchmarks`, `scripts/make_site_data.py` and `scripts/reproduce_readme.py` (the other files in `scripts/` are outside the coverage claim)
-- `python scripts/make_examples.py --check`, `python scripts/make_measured.py --check` and `bridgeplan reproduce --quick`
-- `python scripts/make_site_data.py --check` (with the highspy version from `constraints.txt`) and the browser check on `site/`
+- `python scripts/make_examples.py --check`
+- `python scripts/make_measured.py --check`
+- `bridgeplan reproduce --quick`
 - `python benchmarks/bench_plan.py --quick`
 - `python scripts/reproduce_readme.py --check`
+- `python scripts/make_site_data.py --check` (with the highspy version from `constraints.txt`)
+- `node check.mjs http://127.0.0.1:8000/`, the browser check on `site/` (setup in [Demo](#demo))
+
+`scripts/reproduce_readme.py --check` rebuilds the number blocks of this README from files in this repo, mainly `src/bridgeplan/measured.json`, and fails when one differs. A number outside those blocks is only checked to be one of a short list of values taken from the code, pyproject.toml, the CI settings and a few fixed entries in the script. The full run numbers come from one run of `bridgeplan reproduce --raw data/raw --write` on the downloaded files. The same command without `--write`, which compares a new run with the stored numbers, was not run on the full files.
 
 ## Data and third-party notices
 

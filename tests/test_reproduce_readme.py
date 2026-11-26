@@ -62,9 +62,9 @@ def method(avoided: float, share: float) -> dict[str, Any]:
 
 
 GREEDY_NOTE = (
-    "The solver reports 0 branch nodes at every budget level, and every stored"
-    " MILP plan figure equals the greedy ratio figure: the MILP plan is the greedy"
-    " start plan."
+    "The solver reports 0 branch nodes at every budget level, and the MILP plan"
+    " has the same stored figures as the greedy start plan (the greedy ratio"
+    " rule). The two plans are not compared option by option."
 )
 
 
@@ -97,10 +97,11 @@ def test_plans_block_lists_the_nodes_when_a_level_differs(change: str) -> None:
 
 def test_headline_block_holds_the_hand_values() -> None:
     assert script.headline_block(hand_full()) == [
-        "In the 2023 to 2025 holdout window of the full run, the cohort Markov chain"
-        " has a log loss of 0.4400, against 0.5000 for persistence and 0.4800 for"
-        " the per-gap empirical matrices (lower is better; transitions with a work"
-        " flag are left out)."
+        "In the 2023 to 2025 holdout window of the full run, on a 10 percent hash"
+        " sample of bridges, the cohort Markov chain has a log loss of 0.4400,"
+        " against 0.5000 for persistence and 0.4800 for the per-gap empirical"
+        " matrices (lower is better; transitions with a work flag, 5.1 percent of the"
+        " test transitions, are left out)."
     ]
 
 

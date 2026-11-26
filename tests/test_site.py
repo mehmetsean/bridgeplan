@@ -219,3 +219,10 @@ def test_demo_milp_equals_greedy_at_every_level_and_the_readme_says_so() -> None
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     demo = readme.split("## Demo\n")[1].split("\n## ")[0]
     assert "the MILP plan has the same values as the greedy ratio plan" in demo
+    assert "set to a wider target gap than the full run" in demo
+    assert "the page shows the gap of each level" in demo
+    full = (ROOT / "src" / "bridgeplan" / "measured.json").read_text(encoding="utf-8")
+    shown = {
+        float(x["value"]) for x in data["plans"]["assumptions"] if x["name"] == "gap"
+    }
+    assert min(shown) > json.loads(full)["full"]["plan"]["gap"]

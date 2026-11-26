@@ -9,12 +9,14 @@ from solve_helpers import brute_force, full_options
 
 EXACT = SolveSettings(time_limit=60.0, gap=0.0, seed=1)
 TOL = 1e-6
+MAX_BRIDGES = 4
+MAX_YEARS = 3
 
 
 @st.composite
 def instances(draw: st.DrawFn) -> tuple[Options, list[float], np.ndarray, np.ndarray]:
-    n = draw(st.integers(1, 4))
-    years = draw(st.integers(1, 3))
+    n = draw(st.integers(1, MAX_BRIDGES))
+    years = draw(st.integers(1, MAX_YEARS))
     size = (2, years, n)
     cost = np.array(
         draw(

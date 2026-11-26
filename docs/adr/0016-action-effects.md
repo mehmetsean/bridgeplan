@@ -4,7 +4,7 @@ Status: Proposed
 
 ## Context
 
-The plan needs the rating after replacement or rehabilitation, and for each bridge a deck area, a state and an NHS flag (for the unit cost). ADR 15 left this open because `Transitions` did not say why a row was flagged as work.
+The plan needs the rating after replacement or rehabilitation, and for each bridge a deck area, a state and an NHS flag (for the unit cost). ADR 15 leaves the effects to this record, because they need `Transitions` to say why a row was flagged as work.
 
 ## Options
 
