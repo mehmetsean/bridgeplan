@@ -1,6 +1,10 @@
 # bridgeplan
 
-bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It scores Markov chain forecasts against two simple baselines on later years that the models never saw, then compares a MILP plan with worst-first and greedy rules on the same inputs. `scripts/reproduce_readme.py --check` rebuilds the number blocks below from files in this repo, mainly `src/bridgeplan/measured.json`, and fails when one differs. A number outside those blocks is only checked to be one of a short list of values taken from the code, pyproject.toml, the CI settings and a few fixed entries in the script. The full run numbers come from one run of `bridgeplan reproduce --raw data/raw --write` on the downloaded files. The same command without `--write`, which compares a new run with the stored numbers, was not run on the full files. It is decision support only: see the [disclaimer](#disclaimer).
+<!-- numbers:headline -->
+In the 2023 to 2025 holdout window of the full run, on a 10 percent hash sample of bridges, the cohort Markov chain has a log loss of 0.4541, against 0.5699 for persistence and 0.4584 for the per-gap empirical matrices (lower is better; transitions with a work flag, 1.5 percent of the test transitions, are left out).
+<!-- /numbers:headline -->
+
+bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It compares a MILP plan with worst-first and greedy rules on the same inputs; in the full run the MILP does not come out ahead of the greedy rule (section [Plans](#plans)). Check that the README matches the stored results with `python scripts/reproduce_readme.py --check` (no download, after the install in [Checks](#checks)). It is decision support only: see the [disclaimer](#disclaimer).
 
 ![Demo page: expected poor deck area share per plan year for each plan method, as a chart and a table](docs/screenshots/demo-desktop.png)
 
@@ -19,12 +23,12 @@ From a clean clone, with no download. It needs Python 3.11 or later.
 
 ```
 python -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m pip install -c constraints.txt -e ".[dev]"
 .venv/bin/python benchmarks/bench_plan.py --quick
 .venv/bin/python -m http.server --directory site --bind 127.0.0.1 8000
 ```
 
-The third command plans a small sample from `examples/` with the MILP and the three baselines and prints one block of results. The last command serves the demo page at http://127.0.0.1:8000 until you stop it with Ctrl-C.
+`constraints.txt` pins numpy and highspy to the versions CI installs. The third command plans a small sample from `examples/` with the MILP and the three baselines and prints two blocks of results: one for that sample, then one for the small-owner case, which in this quick form holds the same bridges at a lower budget level. The last command serves the demo page at http://127.0.0.1:8000 until you stop it with Ctrl-C.
 
 <!-- numbers:examples -->
 `examples/` holds a 0.25 percent hash sample: 22,417 routine inspections of 2,272 bridges. Numbers made from it are regression values for the tests, not results.
@@ -118,6 +122,8 @@ The three method columns give each baseline's value as a share of the MILP plan'
 | 0.5 | 0.1531 | 0.1369 | 0.1331 | 0.1273 | 0.1273 |
 | 1 | 0.1531 | 0.1210 | 0.1195 | 0.1145 | 0.1145 |
 | 2 | 0.1531 | 0.1072 | 0.1095 | 0.0977 | 0.0977 |
+
+The solver reports 0 branch nodes at every budget level, and the MILP plan has the same stored figures as the greedy start plan (the greedy ratio rule). The two plans are not compared option by option.
 <!-- /numbers:plans -->
 
 In the pinned run the greedy plan has the same value as the MILP plan at every budget level, so the run does not show the MILP ahead of the greedy rule. `pytest tests/test_measured_full.py --no-cov` fails when greedy and MILP differ in `measured.json`. The solver gap in the table shows how far a better plan could still be. The recorded solver time of a level can be above the time limit: the limit is shared by the solver steps, building each model is outside it, and it is not a hard guarantee (see [the size ladder](docs/adr/0024-size-ladder.md)).
@@ -151,9 +157,11 @@ flowchart LR
 
 `python -m http.server --directory site --bind 127.0.0.1 8000` serves the page at http://127.0.0.1:8000. It shows forecast scores, a reliability chart, the pooled transition matrix and the plans for five budget levels of the examples sample. It shows aggregates only, drawn from `site/data.json`, loads nothing from other hosts and runs no solver. Its numbers come from the `examples/` sample and are regression values, not results for the whole country. The page is not hosted anywhere yet.
 
+In the committed demo data the MILP plan has the same values as the greedy ratio plan at every budget level, so the demo does not show the MILP ahead of the greedy rule. The demo solver is set to a wider target gap than the full run; the page shows the gap of each level. Check: `pytest tests/test_site.py --no-cov`
+
 ![Demo page on a phone: the intro and the start of the forecast table](docs/screenshots/demo-phone.png)
 
-Check the data file: `python scripts/make_site_data.py --check`. Check the page in a browser: `npm ci --ignore-scripts` and `npx playwright install chromium` in `tools/browser-check`, then `node check.mjs http://127.0.0.1:8000/` while the server runs. It prints `RESULT: PASS` when it finds no console error, no request to another host, no cookie, no sideways overflow and no accessibility violation at a desktop and a phone size.
+Check the data file: `python scripts/make_site_data.py --check` (it compares the highspy version too, so install with `-c constraints.txt` as in the Quickstart). Check the page in a browser: `npm ci --ignore-scripts` and `npx playwright install chromium` in `tools/browser-check`, then `node check.mjs http://127.0.0.1:8000/` while the server runs. It prints `RESULT: PASS` when it finds no console error, no request to another host, no cookie, no sideways overflow and no accessibility violation at a desktop and a phone size.
 
 ## Commands
 
@@ -185,20 +193,27 @@ Each command checks the zips against their pinned sha256 before it reads them. `
 - An output file that is a hard link is overwritten in place, so the other name of that file changes too. Symbolic links are refused, and the output folder must not be a symbolic link.
 - The plan files are not written as one step: a failed run can leave some new and some old files, so run `plan` again. A rerun replaces the four files and keeps an existing README.txt.
 - In `benchmarks/bench_plan.py`, `--quick` ignores `--samples` and always uses its own small sample.
-- Not built in this version: `calibration.csv` and reliability tables for the one-step forecasts in the evaluation output, a `--state` option for `plan`, gradient boosting, and files in the newer SNBI format.
+- Not built in this version: a `--state` option for `plan`, gradient boosting, and files in the newer SNBI format. Also not built, planned (report module): `calibration.csv`; reliability tables and expected calibration error in the evaluation output; any-drop calibration; the list of small cohorts; EM start differences, iterations, convergence and zero-probability counts; action effect counts; panel drop counts in command output; dropped years in the analysis files. The demo data holds reliability bins for the poor-condition forecast three to five years ahead only.
 - The data limits (visual ratings, work detection from two items, survivor bias in the multi-step check) are in [docs/spec.md](docs/spec.md), section Limits.
 
 ## Checks
 
-CI is defined in `.github/workflows/ci.yml`. It never downloads NBI files. The checks below are the ones CI runs; run them locally with the commands listed.
+CI is defined in `.github/workflows/ci.yml`. It never downloads NBI files. Runs of this workflow on GitHub's hosted machines are planned to start when the repository is public.
+
+The checks below are the ones CI runs. For this version they were run on a local machine: the tests on Python 3.11 to 3.14 and the other checks on Python 3.13. To run them yourself, first create and activate a virtual environment (`python -m venv .venv`, then `. .venv/bin/activate`) and install with `python -m pip install -c constraints.txt -e ".[dev]"`.
 
 - `ruff check .` and `ruff format --check .`
 - `mypy --strict src tests scripts benchmarks`
 - `pytest --cov=bridgeplan --cov=benchmarks --cov=scripts --cov-report=term-missing --cov-fail-under=100`: the gate covers `src/bridgeplan`, `benchmarks`, `scripts/make_site_data.py` and `scripts/reproduce_readme.py` (the other files in `scripts/` are outside the coverage claim)
-- `python scripts/make_examples.py --check`, `python scripts/make_measured.py --check` and `bridgeplan reproduce --quick`
-- `python scripts/make_site_data.py --check` and the browser check on `site/`
+- `python scripts/make_examples.py --check`
+- `python scripts/make_measured.py --check`
+- `bridgeplan reproduce --quick`
 - `python benchmarks/bench_plan.py --quick`
 - `python scripts/reproduce_readme.py --check`
+- `python scripts/make_site_data.py --check` (with the highspy version from `constraints.txt`)
+- `node check.mjs http://127.0.0.1:8000/`, the browser check on `site/`, run from the `tools/browser-check` folder while the demo server is running (setup in [Demo](#demo))
+
+`scripts/reproduce_readme.py --check` rebuilds the number blocks of this README from files in this repo, mainly `src/bridgeplan/measured.json`, and fails when one differs. A number outside those blocks is only checked to be one of a short list of values taken from the code, pyproject.toml, the CI settings and a few fixed entries in the script. The full run numbers come from one run of `bridgeplan reproduce --raw data/raw --write` on the downloaded files. The same command without `--write`, which compares a new run with the stored numbers, was not run on the full files.
 
 ## Data and third-party notices
 

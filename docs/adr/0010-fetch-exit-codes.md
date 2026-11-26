@@ -14,4 +14,4 @@ Status: Accepted
 
 ## Consequences
 
-Scripts can tell the cases apart. A later `build` step reads the same gate result and skips dropped years, and every report lists them.
+Scripts can tell the cases apart. The `build` step runs the same gate, skips dropped years and prints them; listing them in the analysis files is planned (report module).

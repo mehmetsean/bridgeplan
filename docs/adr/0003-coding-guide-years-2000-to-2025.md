@@ -12,4 +12,4 @@ Version 0.1 reads Coding Guide files for 2000 to 2025 only. SNBI files are plann
 
 ## Consequences
 
-One fixed-width layout covers every year read, and a layout gate drops and report any year that fails. Results cover Coding Guide data only, and the README says so.
+One fixed-width layout covers every year read, and a layout gate drops any year that fails and the command output lists it; listing it in the analysis files is planned (report module). Results cover Coding Guide data only, and the README says so.

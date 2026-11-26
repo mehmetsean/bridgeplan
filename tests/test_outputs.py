@@ -175,6 +175,9 @@ def test_analysis_lists_the_required_content() -> None:
         assert outputs.md_text(fixed) in note
         assert "optimal" in text
         assert "https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm" in text
+        assert "calibration.csv is not written by this version" in text
+        assert "calibration.csv comes from" not in text
+        assert "planned to come from" in text
 
 
 FULL_DISCLAIMER = (

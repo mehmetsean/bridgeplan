@@ -1,6 +1,6 @@
 # 17. Evaluation core: rolling origins, time guard and one-step scoring
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

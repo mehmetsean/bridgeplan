@@ -32,6 +32,9 @@ All notable changes are listed here. The format follows Keep a Changelog.
 
 ### Changed
 
+- constraints.txt pins numpy and highspy, and every CI pip install uses it. Check: pytest tests/test_release_docs.py --no-cov
+- The README opens with one generated result line, and the plans block states the solver branch nodes. Check: python scripts/reproduce_readme.py --check
+- The analysis files mark calibration.csv as planned (report module). Check: pytest tests/test_outputs.py --no-cov
 - `bridgeplan reproduce` without `--quick` runs the full run. Before, it printed "not built yet" and exited with code 2. Exit code 2 is now a usage error: `--quick` with `--raw` or `--write`, or `--examples` without `--quick`.
 - The plan leaves out bridges in a state or territory with no FHWA unit cost. Before, the first one stopped the plan with an error.
 - `scripts/make_measured.py build` keeps the `full` block of an existing measured.json.

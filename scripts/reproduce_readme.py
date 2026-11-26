@@ -230,7 +230,40 @@ def plans_block(full: dict[str, Any]) -> list[str]:
         "",
     ]
     lines += table(["Budget level", "No work", *names, "MILP"], later)
-    return lines
+    return [*lines, "", nodes_line(plan["levels"])]
+
+
+def nodes_line(levels: dict[str, Any]) -> str:
+    if all(
+        level["solver"]["nodes"] == 0
+        and level["methods"]["milp"] == level["methods"]["greedy_ratio"]
+        for level in levels.values()
+    ):
+        return (
+            "The solver reports 0 branch nodes at every budget level, and the MILP"
+            " plan has the same stored figures as the greedy start plan (the greedy"
+            " ratio rule). The two plans are not compared option by option."
+        )
+    found = ", ".join(
+        f"{name}: {level['solver']['nodes']:,}" for name, level in levels.items()
+    )
+    return f"Solver branch nodes by budget level: {found}."
+
+
+def headline_block(full: dict[str, Any]) -> list[str]:
+    origin = str(max(full["settings"]["origins"]))
+    models = window_models(full, origin)
+    loss = {key: f"{models[key]['main']['log_loss']:.4f}" for key, _ in MODELS}
+    sample = percent(full["inputs"]["sample"])
+    worked = full["baselines"]["windows"][origin]["counts"]["work_share"]
+    return [
+        f"In the {window(origin)} holdout window of the full run, on a {sample}"
+        " percent hash sample of bridges, the cohort Markov chain has a log loss of"
+        f" {loss['cohort']}, against {loss['persistence']} for persistence and"
+        f" {loss['empirical']} for the per-gap empirical matrices (lower is better;"
+        f" transitions with a work flag, {100 * worked:.1f} percent of the test"
+        " transitions, are left out)."
+    ]
 
 
 def run_block(full: dict[str, Any]) -> list[str]:
@@ -285,6 +318,7 @@ def render(root: Path) -> dict[str, str]:
     try:
         blocks = {
             "run": run_block(full),
+            "headline": headline_block(full),
             "forecasts": forecasts_block(full),
             "multistep": multistep_block(full),
             "plans": plans_block(full),
@@ -326,8 +360,10 @@ def pins(root: Path) -> dict[str, str]:
     cover = re.search(r"--cov-fail-under=(\d+)", workflow)
     if cover is None:
         raise ReadmeError("ci.yml has no --cov-fail-under value")
+    ci_pythons = re.findall(r'"(3\.\d+)"', workflow)
     a = load_assumptions()
     out = {
+        **{v: "a Python version in ci.yml" for v in ci_pythons},
         str(fetch.FIRST_YEAR): "fetch.FIRST_YEAR",
         str(fetch.LAST_YEAR): "fetch.LAST_YEAR",
         str(options.PLAN_YEARS): "options.PLAN_YEARS",

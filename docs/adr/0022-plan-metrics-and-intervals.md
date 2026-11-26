@@ -1,6 +1,6 @@
 # 22. Plan metrics and plan intervals
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

@@ -8,7 +8,7 @@ The all rights reserved notice in LICENSE covers bridgeplan's own code and text.
 
 ## Runtime dependencies
 
-`pyproject.toml` asks for numpy 2.3.2 or later and highspy 1.13.1 or later. The table shows the versions the numbers in this repo were made with. highspy is the Python binding of the HiGHS solver and ships it.
+`pyproject.toml` asks for numpy 2.3.2 or later and highspy 1.13.1 or later. `constraints.txt` pins the versions CI installs: highspy 1.16.0 and numpy 2.5.5, or numpy 2.4.6 on Python 3.11, because numpy 2.5.5 requires Python 3.12 or later (field requires_python in https://pypi.org/pypi/numpy/2.5.5/json). The table shows the versions the numbers in this repo were made with. highspy is the Python binding of the HiGHS solver and ships it.
 
 | Package | Version checked | License as listed in installed metadata |
 |---|---|---|

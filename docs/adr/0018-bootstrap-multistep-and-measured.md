@@ -1,6 +1,6 @@
 # 18. Bootstrap intervals, the multi-step check and measured.json
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -35,7 +35,7 @@ Bootstrap: O(n K + B C K) per call. Multi-step: O(n) for the start rows, one pas
 - The full run block in `measured.json`. It needs the download and is made by `bridgeplan reproduce --raw DIR --write` (ADR 26).
 - The per-origin start side was left out here and is done in ADR 19.
 - Intervals for the multi-step rows and for the by-rating and by-gap breakdowns.
-- Reliability tables, expected calibration error and the any-drop calibration. `metrics` has the functions; the report does not use them yet.
+- Reliability tables, expected calibration error and the any-drop calibration. `metrics` has the functions; putting them in the evaluation output is planned (report module).
 - Refit variance, and cluster effects other than bridge and state.
 
 ## Limits

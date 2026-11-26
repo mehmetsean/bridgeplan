@@ -12,4 +12,4 @@ Use only public FHWA National Bridge Inventory files and public literature. The 
 
 ## Consequences
 
-Every number is planned to be recomputable by anyone from the same public files. Results are not tied to any owner's network. The plan command writes per-bridge rows only to the user's own output folder.
+The stored results can be recomputed from the same public files and compared with `bridgeplan reproduce` ([ADR 26](0026-full-run-and-readme-numbers.md) lists what is compared and what was not run on the full files). Results are not tied to any owner's network. The plan command writes per-bridge rows only to the user's own output folder.

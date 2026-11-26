@@ -61,6 +61,50 @@ def method(avoided: float, share: float) -> dict[str, Any]:
     return {"avoided": box(avoided, 0.0, 0.0), "share_year10": share}
 
 
+GREEDY_NOTE = (
+    "The solver reports 0 branch nodes at every budget level, and the MILP plan"
+    " has the same stored figures as the greedy start plan (the greedy ratio"
+    " rule). The two plans are not compared option by option."
+)
+
+
+def at_the_greedy_start() -> dict[str, Any]:
+    full = hand_full()
+    for level in full["plan"]["levels"].values():
+        level["solver"]["nodes"] = 0
+        level["methods"]["milp"] = dict(level["methods"]["greedy_ratio"])
+    return full
+
+
+def test_plans_block_says_when_the_plan_is_the_greedy_start() -> None:
+    lines = script.plans_block(at_the_greedy_start())
+    assert lines[-2:] == ["", GREEDY_NOTE]
+
+
+@pytest.mark.parametrize("change", ["nodes", "figure"])
+def test_plans_block_lists_the_nodes_when_a_level_differs(change: str) -> None:
+    full = at_the_greedy_start()
+    level = full["plan"]["levels"]["1"]
+    if change == "nodes":
+        level["solver"]["nodes"] = 1200
+    else:
+        level["methods"]["milp"]["share_year10"] = 0.139
+    lines = script.plans_block(full)
+    want = "1,200" if change == "nodes" else "0"
+    assert lines[-1] == f"Solver branch nodes by budget level: 0.5: 0, 1: {want}."
+    assert GREEDY_NOTE not in lines
+
+
+def test_headline_block_holds_the_hand_values() -> None:
+    assert script.headline_block(hand_full()) == [
+        "In the 2023 to 2025 holdout window of the full run, on a 10 percent hash"
+        " sample of bridges, the cohort Markov chain has a log loss of 0.4400,"
+        " against 0.5000 for persistence and 0.4800 for the per-gap empirical"
+        " matrices (lower is better; transitions with a work flag, 5.1 percent of the"
+        " test transitions, are left out)."
+    ]
+
+
 def hand_full() -> dict[str, Any]:
     vs = {
         "persistence": {
@@ -148,6 +192,7 @@ def hand_full() -> dict[str, Any]:
                         "status": "time_limit",
                         "step": "fix_and_solve",
                         "gap": 0.0012,
+                        "nodes": 7,
                     },
                     "methods": {
                         "do_nothing": method(0.0, 0.14),
@@ -163,6 +208,7 @@ def hand_full() -> dict[str, Any]:
                         "status": "optimal",
                         "step": "milp_optimal",
                         "gap": None,
+                        "nodes": 0,
                     },
                     "methods": {
                         "do_nothing": method(0.0, 0.14),
@@ -194,6 +240,9 @@ def hand_full() -> dict[str, Any]:
 README = """# demo
 
 Version 1.2.3 needs Python 3.11 and covers 2000 to 2025. See [a](docs/a.md).
+
+<!-- numbers:headline -->
+<!-- /numbers:headline -->
 
 <!-- numbers:run -->
 <!-- /numbers:run -->
@@ -351,7 +400,11 @@ def test_plans_block_holds_the_hand_values() -> None:
         "| 1 | 2,469,135 | optimal, milp_optimal | n/a | n/a | n/a | n/a |",
     ]
     assert lines[7].endswith("condition in plan year 10:")
-    assert lines[9:] == [
+    assert lines[13:] == [
+        "",
+        "Solver branch nodes by budget level: 0.5: 7, 1: 0.",
+    ]
+    assert lines[9:13] == [
         "| Budget level | No work | Worst-first | Worst-first-menu | Greedy ratio |"
         " MILP |",
         "|---|---|---|---|---|---|",
@@ -511,7 +564,7 @@ def test_pins_come_from_the_repo_files(root: Path) -> None:
             "README.md",
             "<!-- numbers:run -->\n<!-- /numbers:run -->\n",
             "README.md has the blocks ['run'], expected ['examples', 'forecasts',"
-            " 'multistep', 'plans', 'run']",
+            " 'headline', 'multistep', 'plans', 'run']",
         ),
     ],
 )
@@ -563,7 +616,14 @@ def test_the_committed_readme_matches_and_every_number_is_guarded() -> None:
 def test_every_readme_block_is_generated_and_named_once() -> None:
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     names = [m.group(1) for m in script.BLOCK.finditer(text)]
-    assert sorted(names) == ["examples", "forecasts", "multistep", "plans", "run"]
+    assert sorted(names) == [
+        "examples",
+        "forecasts",
+        "headline",
+        "multistep",
+        "plans",
+        "run",
+    ]
     assert re.search(r"python scripts/reproduce_readme\.py --check", text)
 
 

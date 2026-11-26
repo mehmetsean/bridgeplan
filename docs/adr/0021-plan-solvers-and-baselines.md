@@ -1,6 +1,6 @@
 # 21. Plan solvers and baselines
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

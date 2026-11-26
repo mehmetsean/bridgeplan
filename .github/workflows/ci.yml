@@ -35,7 +35,7 @@ jobs:
         run: |
           uv venv --clear --seed --python "$PYTHON_VERSION" .venv
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install -c constraints.txt -e ".[dev]"
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy --strict src tests scripts benchmarks
@@ -59,7 +59,7 @@ jobs:
         run: |
           uv venv --clear --seed --python "3.13" .venv
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install -c constraints.txt -e ".[dev]"
       - run: python scripts/make_measured.py --check
       - run: bridgeplan reproduce --quick
       - run: python benchmarks/bench_plan.py --quick
@@ -81,7 +81,7 @@ jobs:
         run: |
           uv venv --clear --seed --python "3.13" .venv
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install -c constraints.txt -e ".[dev]"
       - run: python scripts/make_site_data.py --check
       - name: install check tools
         run: npm ci --ignore-scripts
