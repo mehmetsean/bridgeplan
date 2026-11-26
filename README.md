@@ -4,7 +4,7 @@
 In the 2023 to 2025 holdout window of the full run, on a 10 percent hash sample of bridges, the cohort Markov chain has a log loss of 0.4541, against 0.5699 for persistence and 0.4584 for the per-gap empirical matrices (lower is better; transitions with a work flag, 1.5 percent of the test transitions, are left out).
 <!-- /numbers:headline -->
 
-bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It compares a MILP plan with worst-first and greedy rules on the same inputs; in the full run the MILP does not come out ahead of the greedy rule (section [Plans](#plans)). Check that the README matches the stored results with `python scripts/reproduce_readme.py --check` (no download, see [Checks](#checks)). It is decision support only: see the [disclaimer](#disclaimer).
+bridgeplan forecasts bridge condition ratings from the public FHWA National Bridge Inventory (NBI) and picks a budget-limited 10-year candidate work plan. It compares a MILP plan with worst-first and greedy rules on the same inputs; in the full run the MILP does not come out ahead of the greedy rule (section [Plans](#plans)). Check that the README matches the stored results with `python scripts/reproduce_readme.py --check` (no download, after the install in [Checks](#checks)). It is decision support only: see the [disclaimer](#disclaimer).
 
 ![Demo page: expected poor deck area share per plan year for each plan method, as a chart and a table](docs/screenshots/demo-desktop.png)
 
@@ -200,7 +200,7 @@ Each command checks the zips against their pinned sha256 before it reads them. `
 
 CI is defined in `.github/workflows/ci.yml`. It never downloads NBI files. Runs of this workflow on GitHub's hosted machines are planned to start when the repository is public.
 
-The checks below are the ones CI runs. For this version they were run on a local machine with one Python version. To run them yourself, install with `python -m pip install -c constraints.txt -e ".[dev]"` first.
+The checks below are the ones CI runs. For this version they were run on a local machine: the tests on Python 3.11 to 3.14 and the other checks on Python 3.13. To run them yourself, first create and activate a virtual environment (`python -m venv .venv`, then `. .venv/bin/activate`) and install with `python -m pip install -c constraints.txt -e ".[dev]"`.
 
 - `ruff check .` and `ruff format --check .`
 - `mypy --strict src tests scripts benchmarks`
@@ -211,7 +211,7 @@ The checks below are the ones CI runs. For this version they were run on a local
 - `python benchmarks/bench_plan.py --quick`
 - `python scripts/reproduce_readme.py --check`
 - `python scripts/make_site_data.py --check` (with the highspy version from `constraints.txt`)
-- `node check.mjs http://127.0.0.1:8000/`, the browser check on `site/` (setup in [Demo](#demo))
+- `node check.mjs http://127.0.0.1:8000/`, the browser check on `site/`, run from the `tools/browser-check` folder while the demo server is running (setup in [Demo](#demo))
 
 `scripts/reproduce_readme.py --check` rebuilds the number blocks of this README from files in this repo, mainly `src/bridgeplan/measured.json`, and fails when one differs. A number outside those blocks is only checked to be one of a short list of values taken from the code, pyproject.toml, the CI settings and a few fixed entries in the script. The full run numbers come from one run of `bridgeplan reproduce --raw data/raw --write` on the downloaded files. The same command without `--write`, which compares a new run with the stored numbers, was not run on the full files.
 

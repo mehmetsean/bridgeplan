@@ -1,6 +1,6 @@
 # 15. Cohort chains, kappa tuning and probability of failure
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

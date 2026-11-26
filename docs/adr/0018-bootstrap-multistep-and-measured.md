@@ -1,6 +1,6 @@
 # 18. Bootstrap intervals, the multi-step check and measured.json
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

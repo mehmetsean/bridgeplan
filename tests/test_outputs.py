@@ -177,6 +177,7 @@ def test_analysis_lists_the_required_content() -> None:
         assert "https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm" in text
         assert "calibration.csv is not written by this version" in text
         assert "calibration.csv comes from" not in text
+        assert "planned to come from" in text
 
 
 FULL_DISCLAIMER = (

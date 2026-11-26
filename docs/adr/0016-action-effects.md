@@ -1,6 +1,6 @@
 # 16. Empirical action effects and plan inputs
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

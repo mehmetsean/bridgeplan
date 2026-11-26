@@ -1,6 +1,6 @@
 # 20. Plan options, unit costs and assumptions
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

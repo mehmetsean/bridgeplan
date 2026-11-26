@@ -360,8 +360,10 @@ def pins(root: Path) -> dict[str, str]:
     cover = re.search(r"--cov-fail-under=(\d+)", workflow)
     if cover is None:
         raise ReadmeError("ci.yml has no --cov-fail-under value")
+    ci_pythons = re.findall(r'"(3\.\d+)"', workflow)
     a = load_assumptions()
     out = {
+        **{v: "a Python version in ci.yml" for v in ci_pythons},
         str(fetch.FIRST_YEAR): "fetch.FIRST_YEAR",
         str(fetch.LAST_YEAR): "fetch.LAST_YEAR",
         str(options.PLAN_YEARS): "options.PLAN_YEARS",
