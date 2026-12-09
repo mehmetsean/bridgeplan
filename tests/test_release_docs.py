@@ -224,8 +224,8 @@ def test_no_other_image_files_are_tracked() -> None:
 
 
 @pytest.mark.parametrize("mark", ["​", "﻿", "⁠"])
-def test_known_limit_a_hidden_first_character_is_not_escaped(mark: str) -> None:
-    assert outputs.csv_cell(mark + "=1+1") == mark + "=1+1"
+def test_a_hidden_first_character_is_escaped_too(mark: str) -> None:
+    assert outputs.csv_cell(mark + "=1+1") == "'" + mark + "=1+1"
     assert outputs.csv_cell(" =1+1") == "' =1+1"
     assert "zero-width character" in read("README.md")
     assert "zero-width character" in read("SECURITY.md")
