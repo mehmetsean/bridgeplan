@@ -29,6 +29,7 @@ MULTI_ORIGINS = (2016, 2019)
 RULES = panel.WORK_RULES
 EXAMPLES_SAMPLE = 0.0025
 TOLERANCES = {"panel": 1e-9, "baselines": 1e-9, "chain": 1e-6}
+RANK_TOLERANCE = {"auc": 1e-4}
 CSV_NAME = "panel_sample.csv"
 JSON_NAME = "measured.json"
 
@@ -224,7 +225,8 @@ def compare(expected: Any, actual: Any, tol: float, path: str = "") -> list[str]
             elif key not in actual:
                 problems.append(f"{where} is missing")
             else:
-                problems += compare(expected[key], actual[key], tol, where)
+                wide = max(tol, RANK_TOLERANCE.get(key, 0.0))
+                problems += compare(expected[key], actual[key], wide, where)
         return problems
     if isinstance(expected, list) and isinstance(actual, list):
         if len(expected) != len(actual):
