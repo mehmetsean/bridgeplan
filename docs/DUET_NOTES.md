@@ -4,3 +4,4 @@
 - 2026-12-09: SECURITY.md already covers reporting and supported versions, so it was kept as it is.
 - 2026-12-09: CONTRIBUTING.md keeps the README rule that outside code contributions are not accepted.
 - 2026-12-09: No new test file for the weakest module: the CI gate already holds `src/bridgeplan`, `benchmarks` and the two README scripts at 100 percent, and every other script in `scripts/` has its own test file.
+- README: no CI badge, because tests/test_release_docs.py forbids badges in the README.
