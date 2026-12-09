@@ -8,6 +8,7 @@ import html
 import io
 import math
 import re
+import unicodedata
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -113,8 +114,19 @@ def csv_cell(value: object) -> str:
         raise TypeError(
             f"csv cell must be text or a number, got {type(value).__name__}"
         )
-    plain = value.startswith(FORMULA_START) or value.lstrip().startswith(FORMULA_START)
+    plain = value.startswith(FORMULA_START) or _visible(value).startswith(FORMULA_START)
     return "'" + value if plain else value
+
+
+def _visible(value: str) -> str:
+    start = 0
+    while start < len(value) and _hidden(value[start]):
+        start += 1
+    return value[start:]
+
+
+def _hidden(char: str) -> bool:
+    return char.isspace() or unicodedata.category(char) == "Cf"
 
 
 def csv_text(header: list[str], rows: list[list[str | int | float]]) -> str:

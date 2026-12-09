@@ -45,6 +45,15 @@ def test_a_formula_after_leading_white_space_gets_an_apostrophe(
     assert outputs.csv_cell(text) == "'" + text
 
 
+@pytest.mark.parametrize("lead", ["\ufeff", "\u200b", "\u200d", "\u2060", " \u200b "])
+@pytest.mark.parametrize("first", list("=+-@"))
+def test_a_formula_after_invisible_characters_gets_an_apostrophe(
+    lead: str, first: str
+) -> None:
+    text = lead + first + "1+2"
+    assert outputs.csv_cell(text) == "'" + text
+
+
 def test_numpy_numbers_and_bools_are_written_as_numbers() -> None:
     assert outputs.csv_cell(np.int64(-7)) == "-7"
     assert outputs.csv_cell(np.uint8(3)) == "3"
@@ -82,6 +91,7 @@ def test_no_text_cell_starts_with_a_formula_character(text: str) -> None:
     assert cell in (text, "'" + text)
     assert not cell.startswith(tuple(FORMULA))
     assert not cell.lstrip().startswith(tuple(FORMULA))
+    assert not outputs._visible(cell).startswith(tuple(FORMULA))
 
 
 @given(st.lists(TEXT, min_size=1, max_size=4))

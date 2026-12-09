@@ -18,7 +18,7 @@ Only the latest release gets fixes.
 - `bridgeplan fetch` downloads only the URLs pinned in `src/bridgeplan/sources.json`, over HTTPS, from www.fhwa.dot.gov, and stops when a sha256 does not match its pin. Check: `pytest tests/test_fetch.py --no-cov`
 - Zip members are read as streams. Member names with paths and members over the size cap are refused. Nothing that is downloaded is run. Check: `pytest tests/test_fetch.py --no-cov`
 - The commands that read the zips check each file against its pinned sha256 first. Check: `pytest tests/test_cli.py tests/test_cli_reproduce.py --no-cov`
-- Text cells in the CSV outputs that start with =, +, - or @ (also after leading spaces), or with a tab or carriage return, get a leading apostrophe. A cell that starts with a zero-width character or a byte order mark before one of those characters is not escaped. Check: `pytest tests/test_outputs.py --no-cov`
+- Text cells in the CSV outputs that start with =, +, - or @ (also after leading spaces, zero-width characters or a byte order mark), or with a tab or carriage return, get a leading apostrophe. Check: `pytest tests/test_outputs.py --no-cov`
 - The demo page in `site/` loads nothing from other hosts, sets no cookie and reads no user data. Check: the browser check in the README.
 
 ## Limits
