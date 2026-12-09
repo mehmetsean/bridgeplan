@@ -108,12 +108,20 @@ def fit_empirical(tr: Transitions, alpha: float = 0.1) -> Forecaster:
     return Empirical(counts / counts.sum(axis=2, keepdims=True))
 
 
-def allowed_cells() -> BoolArray:
+def _make_allowed() -> BoolArray:
     i, j = np.indices((N_STATES, N_STATES))
     allowed: BoolArray = j <= i + 1
     allowed[0] = False
     allowed[0, 0] = True
     return allowed
+
+
+ALLOWED = _make_allowed()
+ALLOWED.flags.writeable = False
+
+
+def allowed_cells() -> BoolArray:
+    return ALLOWED.copy()
 
 
 def powers_of(p: FloatArray) -> list[FloatArray]:
@@ -130,25 +138,34 @@ def pseudo(alpha: float, extra: FloatArray | None) -> FloatArray:
 
 
 def objective(
-    counts: FloatArray, p: FloatArray, alpha: float, extra: FloatArray | None = None
+    counts: FloatArray,
+    p: FloatArray,
+    alpha: float,
+    extra: FloatArray | None = None,
+    powers: list[FloatArray] | None = None,
 ) -> tuple[float, float]:
-    powers = powers_of(p)
+    if powers is None:
+        powers = powers_of(p)
     loglik = 0.0
     for g in range(1, MAX_GAP_YEARS + 1):
         n = counts[g - 1]
         pg = powers[g]
         ok = (n > 0) & (pg > 0)
         loglik += float((n[ok] * np.log(pg[ok])).sum())
-    allowed = allowed_cells()
-    prior = float((pseudo(alpha, extra)[allowed] * np.log(p[allowed])).sum())
+    prior = float((pseudo(alpha, extra)[ALLOWED] * np.log(p[ALLOWED])).sum())
     return loglik, loglik + prior
 
 
 def em_step(
-    counts: FloatArray, p: FloatArray, alpha: float, extra: FloatArray | None = None
+    counts: FloatArray,
+    p: FloatArray,
+    alpha: float,
+    extra: FloatArray | None = None,
+    powers: list[FloatArray] | None = None,
 ) -> FloatArray:
     check_alpha(alpha)
-    powers = powers_of(p)
+    if powers is None:
+        powers = powers_of(p)
     total = np.zeros((N_STATES, N_STATES))
     for g in range(1, MAX_GAP_YEARS + 1):
         n = counts[g - 1]
@@ -160,8 +177,7 @@ def em_step(
         for r in range(g):
             inner += powers[r].T @ w @ powers[g - 1 - r].T
         total += p * inner
-    allowed = allowed_cells()
-    total = np.where(allowed, total + pseudo(alpha, extra), 0.0)
+    total = np.where(ALLOWED, total + pseudo(alpha, extra), 0.0)
     result: FloatArray = total / total.sum(axis=1, keepdims=True)
     return result
 
@@ -175,11 +191,13 @@ def em_run(
 ) -> tuple[FloatArray, list[float], bool]:
     check_alpha(alpha)
     p = p0
-    trace = [objective(counts, p, alpha, extra)[1]]
+    powers = powers_of(p)
+    trace = [objective(counts, p, alpha, extra, powers)[1]]
     converged = False
     for _ in range(control.max_steps):
-        p = em_step(counts, p, alpha, extra)
-        trace.append(objective(counts, p, alpha, extra)[1])
+        p = em_step(counts, p, alpha, extra, powers)
+        powers = powers_of(p)
+        trace.append(objective(counts, p, alpha, extra, powers)[1])
         if control.tol is not None and trace[-1] - trace[-2] <= control.tol * abs(
             trace[-1]
         ):
@@ -189,7 +207,7 @@ def em_run(
 
 
 def normalize_allowed(x: FloatArray) -> FloatArray:
-    y = np.where(allowed_cells(), x, 0.0)
+    y = np.where(ALLOWED, x, 0.0)
     out: FloatArray = y / y.sum(axis=1, keepdims=True)
     return out
 
