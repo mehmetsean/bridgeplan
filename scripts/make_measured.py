@@ -6,9 +6,10 @@ Usage:
 
 The block comes from examples/ only: EM runs a fixed 500 steps and the kappa
 grid has 3 values. build keeps the full block of an existing file. Chain
-values are compared within 1e-6, panel counts and baseline scores within
-1e-9. --check reads examples/ and the json, so CI needs no download. These
-numbers are regression values, not results.
+values are compared within 1e-6 (AUC within 1e-4, since a tie that breaks
+differently on another machine moves it by about 1e-5), panel counts and
+baseline scores within 1e-9. --check reads examples/ and the json, so CI
+needs no download. These numbers are regression values, not results.
 """
 
 import argparse
