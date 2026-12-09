@@ -110,8 +110,8 @@ def test_the_readme_checks_list_names_every_ci_check() -> None:
     listed = "\n".join(x for x in part.splitlines() if x.startswith("- "))
     for command in found:
         assert f"`{command}" in listed, command
-    assert "were run on a local machine" in part
-    assert "planned to start when the repository is public" in part
+    assert "the tests on Python 3.11 to 3.14" in part
+    assert "runs on GitHub's hosted Ubuntu machines" in part
 
 
 def test_the_spec_names_the_brute_force_size_the_property_test_draws() -> None:
