@@ -198,9 +198,9 @@ Each command checks the zips against their pinned sha256 before it reads them. `
 
 ## Checks
 
-CI is defined in `.github/workflows/ci.yml`. It never downloads NBI files. Runs of this workflow on GitHub's hosted machines are planned to start when the repository is public.
+CI is defined in `.github/workflows/ci.yml`. It never downloads NBI files. The repository is public, so the workflow runs on GitHub's hosted Ubuntu machines for every pull request and every push to main.
 
-The checks below are the ones CI runs. For this version they were run on a local machine: the tests on Python 3.11 to 3.14 and the other checks on Python 3.13. To run them yourself, first create and activate a virtual environment (`python -m venv .venv`, then `. .venv/bin/activate`) and install with `python -m pip install -c constraints.txt -e ".[dev]"`.
+The checks below are the ones CI runs: the tests on Python 3.11 to 3.14 and the other checks on Python 3.13. The results for this version were first made on a local machine (macOS). To run them yourself, first create and activate a virtual environment (`python -m venv .venv`, then `. .venv/bin/activate`) and install with `python -m pip install -c constraints.txt -e ".[dev]"`.
 
 - `ruff check .` and `ruff format --check .`
 - `mypy --strict src tests scripts benchmarks`
