@@ -1,5 +1,7 @@
 # bridgeplan
 
+[![ci](https://github.com/mehmetsean/bridgeplan/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetsean/bridgeplan/actions/workflows/ci.yml)
+
 <!-- numbers:headline -->
 In the 2023 to 2025 holdout window of the full run, on a 10 percent hash sample of bridges, the cohort Markov chain has a log loss of 0.4541, against 0.5699 for persistence and 0.4584 for the per-gap empirical matrices (lower is better; transitions with a work flag, 1.5 percent of the test transitions, are left out).
 <!-- /numbers:headline -->
