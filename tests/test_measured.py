@@ -107,6 +107,15 @@ def test_read_examples_errors(tmp_path: Path) -> None:
         measured.read_examples(tmp_path)
 
 
+def test_auc_gets_room_for_one_tied_pair() -> None:
+    near = {"auc": 0.8635592321561141}
+    moved = {"auc": 0.8635486265775798}
+    assert measured.compare(near, moved, 1e-6) == []
+    assert measured.compare({"auc": 0.86}, {"auc": 0.8602}, 1e-6) != []
+    assert measured.compare({"brier": 0.02}, {"brier": 0.02001}, 1e-6) != []
+    assert measured.compare({"auc": 0.5}, {"auc": 0.6}, 0.5) == []
+
+
 def test_compare_rules() -> None:
     assert measured.compare({"a": 1.0}, {"a": 1.0 + 1e-10}, 1e-9) == []
     assert measured.compare({"a": 1.0}, {"a": 1.0 + 1e-8}, 1e-9) != []
