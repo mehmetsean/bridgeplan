@@ -189,7 +189,7 @@ Each command checks the zips against their pinned sha256 before it reads them. `
 - Bridges in a state or territory with no FHWA unit cost (every territory except Puerto Rico) are left out of the plan. The forecasts and scores keep them.
 - Plan values are expected values under the fitted model for a national sample of bridges, not for any owner's network. Unit costs are state averages and the tail length is an assumption.
 - The chance of poor condition is checked three to five years ahead, and the plan uses it for the whole plan period and the tail years after it.
-- CSV output: text cells that start with a formula character, also after leading spaces, get a leading apostrophe. A cell that starts with a zero-width character or a byte order mark before the `=` is not escaped.
+- CSV output: text cells that start with a formula character, also after leading spaces, zero-width characters or a byte order mark, get a leading apostrophe.
 - An output file that is a hard link is overwritten in place, so the other name of that file changes too. Symbolic links are refused, and the output folder must not be a symbolic link.
 - The plan files are not written as one step: a failed run can leave some new and some old files, so run `plan` again. A rerun replaces the four files and keeps an existing README.txt.
 - In `benchmarks/bench_plan.py`, `--quick` ignores `--samples` and always uses its own small sample.
