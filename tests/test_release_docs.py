@@ -58,11 +58,11 @@ def test_the_constraints_pin_numpy_and_highspy_for_every_python() -> None:
     assert read("constraints.txt").splitlines() == [
         'numpy==2.4.6; python_version < "3.12"',
         'numpy==2.5.5; python_version >= "3.12"',
-        "highspy==1.16.0",
+        "highspy==1.16.1",
     ]
 
 
-def test_the_stored_numbers_were_made_with_the_pinned_versions() -> None:
+def test_the_site_and_measured_run_keep_the_original_solver_version() -> None:
     run = json.loads(read("src", "bridgeplan", "measured.json"))["full"]["run"]
     assert (run["numpy"], run["highspy"]) == ("2.5.5", "1.16.0")
     assert json.loads(read("site", "data.json"))["highspy"] == "1.16.0"
