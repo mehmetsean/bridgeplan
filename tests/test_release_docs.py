@@ -62,10 +62,14 @@ def test_the_constraints_pin_numpy_and_highspy_for_every_python() -> None:
     ]
 
 
-def test_the_site_and_measured_run_keep_the_original_solver_version() -> None:
+def test_historical_run_keeps_the_recorded_solver_version() -> None:
     run = json.loads(read("src", "bridgeplan", "measured.json"))["full"]["run"]
     assert (run["numpy"], run["highspy"]) == ("2.5.5", "1.16.0")
-    assert json.loads(read("site", "data.json"))["highspy"] == "1.16.0"
+
+
+def test_site_data_uses_the_current_solver_pin() -> None:
+    pins = re.findall(r"^highspy==([0-9.]+)$", read("constraints.txt"), re.MULTILINE)
+    assert pins == [json.loads(read("site", "data.json"))["highspy"]]
 
 
 def test_the_notices_name_every_pinned_version() -> None:
